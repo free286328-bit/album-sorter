@@ -39,8 +39,8 @@ final class PermissionUITests: XCTestCase {
         XCTAssertTrue(finished, app.debugDescription)
         XCTAssertTrue(app.staticTexts["비슷한 장면끼리"].waitForExistence(timeout: 30))
         let group = app.buttons.matching(NSPredicate(format: "label CONTAINS '시기를 앎'")).firstMatch
-        XCTAssertTrue(group.waitForExistence(timeout: 10))
-        if !group.isHittable { app.swipeUp() }
+        // 목록은 화면에 보이는 줄만 만들므로 내려가며 찾는다.
+        for _ in 0..<5 where !(group.exists && group.isHittable) { app.swipeUp() }
         let count = group.label.prefix { $0.isNumber }
         group.tap()
         XCTAssertTrue(app.staticTexts["정할 시기"].waitForExistence(timeout: 30), app.debugDescription)
