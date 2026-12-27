@@ -102,6 +102,11 @@ struct GroupView: View {
 
     private var chosen: [AssetID] { items.filter { !excluded.contains($0) } }
 
+    /// 고른 자료 가운데 가장 먼저 올라온 날. 같은 때 찍은 묶음이라면 촬영은 이보다 늦을 수 없다.
+    private var postedBy: Day? {
+        chosen.flatMap { model.records[$0]?.evidence ?? [] }.filter { $0.kind == .posted }.compactMap(\.range.latest).min()
+    }
+
     private var entry: ReferenceBook.Entry? {
         model.reference?.entries.first { $0.id == entryID }
     }
@@ -116,8 +121,8 @@ struct GroupView: View {
                 if let reference = model.reference {
                     Picker("활동 시기", selection: $entryID) {
                         Text("고르지 않음").tag(String?.none)
-                        choices("머리 모양", reference.entries.filter(\.isPeriod))
-                        choices("공연과 행사", reference.entries.filter { !$0.isPeriod })
+                        choices("머리 모양", reference.entries(startingBy: postedBy).filter(\.isPeriod))
+                        choices("공연과 행사", reference.entries(startingBy: postedBy).filter { !$0.isPeriod })
                     }
                     .pickerStyle(.navigationLink)
                 }
@@ -127,6 +132,7 @@ struct GroupView: View {
                     if month != nil { number("일", $day, Array(1...31)) }
                 }
                 if let note = entry?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if let postedBy { LabeledContent("트위터에 올라온 날", value: "\(postedBy)") }
                 LabeledContent("정할 시기", value: range?.label ?? "모름")
                 Button("\(chosen.count)개에 적용") {
                     Task {

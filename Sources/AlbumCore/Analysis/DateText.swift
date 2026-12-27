@@ -9,6 +9,8 @@ public enum DateText {
 
     /// 앞의 형식부터 찾고, 찾은 글자는 지워 다음 형식이 다시 읽지 않게 한다.
     private static let patterns: [(NSRegularExpression, [Part])] = [
+        // 화면 기록 파일의 "12-28-2026 11-05-22". 뒤의 시각을 날짜로 읽지 않도록 함께 지운다.
+        (#"(?<!\d)(\d{1,2})-(\d{1,2})-(20\d{2})\s\d{1,2}-\d{2}-\d{2}(?!\d)"#, [.month, .day, .year]),
         // 2023.04.15, 2023-4-15, 2023년 4월 15일
         (#"(?<!\d)(20\d{2})\s?[.\-/_년]\s?(\d{1,2})\s?[.\-/_월]\s?(\d{1,2})(?!\d)"#, [.year, .month, .day]),
         // 20230415, 20230415_190512
@@ -56,7 +58,7 @@ public enum DateText {
     /// 저장하거나 전송한 시각으로 이름을 붙이는 프로그램의 파일인지.
     static func isNamedWhenSaved(_ fileName: String) -> Bool {
         let name = fileName.lowercased()
-        return ["kakaotalk", "screenshot", "스크린샷", "화면 캡처", "screen recording", "화면 기록", "화면_기록",
+        return ["kakaotalk", "screenshot", "스크린샷", "화면 캡처", "screen recording", "screenrecording", "화면 기록", "화면_기록",
                 "photo_20", "video_20", "whatsapp", "signal-", "received_", "line_"].contains { name.contains($0) }
     }
 }

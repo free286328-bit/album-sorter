@@ -53,6 +53,13 @@ private let today = day("2026-12-27")
         #expect(evidence(screen: ["2023.04.15", "2023.05.20"]).isEmpty)
     }
 
+    @Test func recordingTimeIsNotADate() {
+        // 11-05-22는 11시 5분 22초다. 2011년 5월 22일로 읽으면 안 된다.
+        let result = evidence(file: "ScreenRecording_12-20-2026 11-05-22 AM_1.mp4")
+        #expect(result.map(\.kind) == [.file])
+        #expect(result.map(\.range) == [DayRange(on: day("2026-12-20"))])
+    }
+
     @Test func cameraDateWinsOverWrittenDates() {
         let camera = CaptureMetadata(originalDate: "2024:05:01 10:00:00", cameraModel: "Camera X")
         #expect(evidence(camera, file: "230415.jpg", screen: ["2023.04.15"]).map(\.kind) == [.originalCapture])
@@ -209,6 +216,16 @@ private let today = day("2026-12-27")
     func readsTheLocalFile() throws {
         let path = ProcessInfo.processInfo.environment["REFERENCE_FILE"]!
         #expect(try !ReferenceBook(Data(contentsOf: URL(fileURLWithPath: path))).entries.isEmpty)
+    }
+
+    @Test func leavesOutWhatStartedAfterThePost() throws {
+        let book = try book(
+            #"{"id":"a","name":"A","kind":"event","start":"2023-01-01","end":"2023-01-01","sources":[]},"#
+                + #"{"id":"b","name":"B","kind":"event","start":"2024-01-01","end":"2024-01-01","sources":[]}"#
+        )
+        #expect(book.entries(startingBy: day("2023-12-31")).map(\.id) == ["a"])
+        #expect(book.entries(startingBy: day("2024-01-01")).map(\.id) == ["a", "b"])
+        #expect(book.entries(startingBy: nil).count == 2)
     }
 
     @Test func ambiguousNamesAreNotEvidence() throws {

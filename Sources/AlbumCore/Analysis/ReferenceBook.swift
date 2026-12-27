@@ -42,6 +42,12 @@ public struct ReferenceBook: Codable, Equatable, Sendable {
         entries = book.entries.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
 
+    /// `latest` 뒤에 시작한 항목은 촬영 시기가 될 수 없으므로 뺀다.
+    public func entries(startingBy latest: Day?) -> [Entry] {
+        guard let latest else { return entries }
+        return entries.filter { $0.range.low <= latest.number }
+    }
+
     /// 화면에서 읽은 글자에 이름이 나온 항목.
     public func matches(_ screenText: [String]) -> [Entry] {
         let text = screenText.map(Self.plain)
