@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel]
+        os: [xcode-27, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -32,6 +32,8 @@ jobs:
           import json, sys
           runtimes = json.load(sys.stdin)["devices"]
           print([d["udid"] for r in sorted(runtimes) if "iOS" in r for d in runtimes[r] if "iPhone" in d["name"]][-1])')
+          xcodebuild -version
+          xcrun simctl list devices | grep -B99 "$UDID" | grep -e "-- iOS" | tail -1
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$UDID" -b
       - name: Build
