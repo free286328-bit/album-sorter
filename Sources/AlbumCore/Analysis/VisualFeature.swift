@@ -37,9 +37,33 @@ public struct SceneGroup: Equatable, Sendable {
 
 public enum SceneGrouper {
     private typealias Vectors = [(whole: [Float], person: [Float]?)]
+    /// 거리 분포를 볼 때 쓰는 자료의 최대 수. 쌍의 수는 제곱으로 늘어난다.
+    private static let sampleSize = 600
+
+    /// 앨범 안의 모든 쌍을 가까운 순서로 늘어놓은 거리.
+    ///
+    /// 같은 사람만 모은 앨범은 관계없는 사진끼리도 가깝다. 고정된 기준을 쓰면 전부 한 묶음이 되므로
+    /// 그 앨범에서 가장 가까운 몇 퍼센트인지로 기준을 정한다.
+    public static func sortedDistances(_ features: [[SceneFeature]]) -> [Float] {
+        let usable = features.filter { !$0.isEmpty }
+        let step = max(1, (usable.count + sampleSize - 1) / sampleSize)
+        let vectors: [Vectors] = stride(from: 0, to: usable.count, by: step).map { index in
+            usable[index].map { ($0.whole.unit, $0.person?.unit) }
+        }
+        var result: [Float] = []
+        for (index, vector) in vectors.enumerated() {
+            for other in vectors.dropFirst(index + 1) { result.append(distance(vector, other)) }
+        }
+        return result.sorted()
+    }
+
+    /// 가까운 쌍부터 `fraction`만큼을 비슷하다고 볼 때의 거리.
+    public static func limit(_ sortedDistances: [Float], fraction: Double) -> Float {
+        guard !sortedDistances.isEmpty else { return 0 }
+        return sortedDistances[min(sortedDistances.count - 1, Int(Double(sortedDistances.count) * fraction))]
+    }
 
     /// 묶음 전체와의 평균 거리로 비교한다. 이웃끼리만 비슷한 자료가 사슬처럼 이어져 한 묶음이 되는 것을 막는다.
-    /// - Parameter maximumDistance: 0이면 같은 그림, 1.4 정도면 관계없는 그림
     public static func groups(
         _ items: [(id: AssetID, features: [SceneFeature])], maximumDistance: Float
     ) -> [SceneGroup] {

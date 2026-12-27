@@ -80,6 +80,24 @@ private let today = day("2026-12-27")
         #expect(groups.map(\.items.count).reduce(0, +) == 200)
     }
 
+    /// 모든 사진이 서로 가까운 앨범에서도 한 묶음으로 뭉치지 않는다.
+    @Test func limitFollowsTheAlbum() {
+        var random = SeededGenerator(state: 11)
+        let common = (0..<768).map { _ in Float.random(in: -1...1, using: &random) }
+        let centers = (0..<40).map { _ in common.map { $0 + Float.random(in: -0.3...0.3, using: &random) } }
+        let items = (0..<600).map { number in
+            (id: "\(number % 40)-\(number)",
+             features: [SceneFeature(whole: vector(centers[number % 40], noise: 0.1, &random), person: nil)])
+        }
+        let distances = SceneGrouper.sortedDistances(items.map(\.features))
+        #expect(distances.count == 600 * 599 / 2)
+        #expect(SceneGrouper.groups(items, maximumDistance: 0.6).count == 1)
+        let groups = SceneGrouper.groups(items, maximumDistance: SceneGrouper.limit(distances, fraction: 0.015))
+        #expect((40...200).contains(groups.count), "묶음 \(groups.count)개")
+        #expect(groups.allSatisfy { Set($0.items.map { $0.split(separator: "-")[0] }).count == 1 })
+        #expect(SceneGrouper.limit([], fraction: 0.5) == 0)
+    }
+
     @Test func videoMatchesByItsClosestScene() {
         var random = SeededGenerator(state: 8)
         let centers = (0..<3).map { _ in (0..<64).map { _ in Float.random(in: -1...1, using: &random) } }

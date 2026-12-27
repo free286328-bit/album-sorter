@@ -5,12 +5,13 @@ import SwiftUI
 /// 앨범 하나의 촬영 시기를 알아본다. 앨범을 바꾸는 기능은 없다.
 @MainActor
 final class AnalysisModel: ObservableObject {
-    enum Grouping: Float, CaseIterable, Identifiable {
-        case strict = 0.45
-        case normal = 0.6
-        case loose = 0.75
+    /// 앨범의 모든 쌍 중 비슷하다고 볼 비율.
+    enum Grouping: Double, CaseIterable, Identifiable {
+        case strict = 0.005
+        case normal = 0.015
+        case loose = 0.04
 
-        var id: Float { rawValue }
+        var id: Double { rawValue }
         var title: String {
             switch self {
             case .strict: "엄격하게"
@@ -143,17 +144,22 @@ final class AnalysisModel: ObservableObject {
         guard let store else { return }
         refreshCount += 1
         let current = refreshCount
-        let (order, reference, distance) = (order, reference, grouping.rawValue)
+        let (order, reference, fraction) = (order, reference, grouping.rawValue)
         let result = await Task.detached(priority: .userInitiated) {
             let entries = await store.analyses
             let done = order.compactMap { id in entries[id]?.result.map { (id: id, result: $0) } }
-            let groups = SceneGrouper.groups(done.map { ($0.id, $0.result.features) }, maximumDistance: distance)
+            let distances = SceneGrouper.sortedDistances(done.map(\.result.features))
+            let groups = SceneGrouper.groups(
+                done.map { ($0.id, $0.result.features) },
+                maximumDistance: SceneGrouper.limit(distances, fraction: fraction)
+            )
             let duplicates = DuplicateFinder.groups(done.map { ($0.id, $0.result.fingerprint) })
             let records = GroupDating.spread(
                 await store.timingRecords(for: order, today: .today, reference: reference), groups: groups
             )
             let report = AnalysisReport(
-                order: order, entries: entries, records: records, groups: groups, duplicates: duplicates
+                order: order, entries: entries, records: records, groups: groups, duplicates: duplicates,
+                sortedDistances: distances
             )
             return (groups, records, report)
         }.value

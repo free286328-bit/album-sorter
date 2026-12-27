@@ -40,14 +40,15 @@ final class PermissionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["비슷한 장면끼리"].waitForExistence(timeout: 30))
         let group = app.buttons.matching(NSPredicate(format: "label CONTAINS '시기를 앎'")).firstMatch
         for _ in 0..<5 where !group.isHittable { app.swipeUp() }
+        let count = group.label.prefix { $0.isNumber }
         group.tap()
         XCTAssertTrue(app.staticTexts["정할 시기"].waitForExistence(timeout: 30), app.debugDescription)
         capture("group")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '연도'")).firstMatch.tap()
         app.buttons["2023"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '2023-01-01 ~ 2023-12-31'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["12개에 적용"].tap()
-        XCTAssertTrue(app.buttons["12개 중 12개의 시기를 앎"].waitForExistence(timeout: 30), app.debugDescription)
+        app.buttons["\(count)개에 적용"].tap()
+        XCTAssertTrue(app.buttons["\(count)개 중 \(count)개의 시기를 앎"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         capture("dated")
     }
 

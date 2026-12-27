@@ -13,12 +13,14 @@ public struct AnalysisReport: Equatable, Sendable {
     /// 둘 이상 모인 비슷한 장면의 묶음 크기. 큰 것부터 나열한다.
     public let groupSizes: [Int]
     public let ungrouped: Int
+    /// 가까운 쌍부터 세어 0, 0.5, 1.5, 4, 25, 50, 100% 위치의 거리. 묶는 기준이 알맞은지 볼 때 쓴다.
+    public let distances: [Float]
     /// 글자를 종류만 남긴 파일 이름의 모양과 개수. 많은 것부터 나열한다.
     public let nameShapes: [(shape: String, count: Int)]
 
     public init(
         order: [AssetID], entries: [AssetID: AnalysisEntry], records: [TimingRecord],
-        groups: [SceneGroup], duplicates: [DuplicateGroup]
+        groups: [SceneGroup], duplicates: [DuplicateGroup], sortedDistances: [Float] = []
     ) {
         let known = order.compactMap { entries[$0] }
         total = order.count
@@ -29,6 +31,7 @@ public struct AnalysisReport: Equatable, Sendable {
         conflicts = records.filter(\.hasConflict).count
         duplicateGroups = duplicates.count
         groupSizes = groups.map(\.items.count).filter { $0 > 1 }.sorted(by: >)
+        distances = [0, 0.005, 0.015, 0.04, 0.25, 0.5, 1].map { SceneGrouper.limit(sortedDistances, fraction: $0) }
         ungrouped = groups.filter { $0.items.count == 1 }.count
         nameShapes = Dictionary(known.compactMap { $0.result?.fileName }.map { (Self.shape($0), 1) }, uniquingKeysWith: +)
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { (shape: $0.key, count: $0.value) }
@@ -42,6 +45,7 @@ public struct AnalysisReport: Equatable, Sendable {
         추정 \(confidences[.estimated] ?? 0), 보류 \(confidences[.onHold] ?? 0) (모순 \(conflicts))
         근거: \(evidence.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", "))
         묶음 \(groupSizes.count)개에 \(grouped), 혼자 \(ungrouped), 큰 묶음 \(groupSizes.prefix(10).map(String.init).joined(separator: " "))
+        장면 거리: \(distances.map { String(format: "%.2f", $0) }.joined(separator: " "))
         중복 묶음 \(duplicateGroups)
         파일 이름: \(nameShapes.prefix(12).map { "\($0.shape) \($0.count)" }.joined(separator: ", "))
         """

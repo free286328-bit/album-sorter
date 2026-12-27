@@ -60,7 +60,10 @@ final class LocalAnalyzerTests: XCTestCase {
         let results = try await analyze([first, similar, other])
         let items = [first, similar, other].map { (id: $0, features: results[$0]!.features) }
         XCTAssertTrue(items.allSatisfy { $0.features.count == 1 }, "장면 특징을 계산하지 못했다")
-        let groups = SceneGrouper.groups(items, maximumDistance: AnalysisModel.Grouping.normal.rawValue)
+        let distances = SceneGrouper.sortedDistances(items.map(\.features))
+        print("장면 거리: \(distances)")
+        let limit = SceneGrouper.limit(distances, fraction: AnalysisModel.Grouping.normal.rawValue)
+        let groups = SceneGrouper.groups(items, maximumDistance: limit)
         XCTAssertEqual(groups.map(\.items), [[first, similar], [other]])
     }
 
