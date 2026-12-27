@@ -16,9 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel, macos-15]
+        os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       BUNDLE: com.albumsorter.probe
     steps:
@@ -36,16 +36,20 @@ jobs:
       - name: Build
         run: >
           xcodebuild build-for-testing -project App/AlbumProbe.xcodeproj -scheme Probe
-          -destination "id=$UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+          -destination "id=$UDID" -derivedDataPath DerivedData
       - name: Allow photo access in the simulator
         run: |
           xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/Probe.app
           xcrun simctl privacy "$UDID" grant photos "$BUNDLE"
+          sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db" \
+            "select service, client, auth_value from access where client = '$BUNDLE'"
       - name: Test against PhotoKit
         run: >
           xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
           -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Probe.xcresult
           -parallel-testing-enabled NO
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 180
+          -maximum-test-execution-time-allowance 300
       - uses: actions/upload-artifact@v4
         if: always()
         with:

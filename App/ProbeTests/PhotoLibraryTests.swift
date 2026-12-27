@@ -8,7 +8,10 @@ final class PhotoLibraryTests: XCTestCase {
     private let library = PhotoKitLibrary()
 
     override func setUpWithError() throws {
-        XCTAssertEqual(PHPhotoLibrary.authorizationStatus(for: .readWrite), .authorized)
+        // 권한이 없으면 허용 창이 떠서 테스트가 멈추므로 바로 실패시킨다.
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+            throw PhotoKitError.notAuthorized
+        }
     }
 
     private func makeService() throws -> ReorderService {
