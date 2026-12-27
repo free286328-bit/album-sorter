@@ -67,7 +67,7 @@
 
 ### 촬영 시기 분석 (0.2.0)
 
-[iOS 26.5 가상 아이폰](https://github.com/free286328-bit/album-sorter/actions/runs/52126148275)에서 모두 통과했다.
+[iOS 26.5와 27.2 가상 아이폰](https://github.com/free286328-bit/album-sorter/actions/runs/52128640121)에서 모두 통과했다.
 
 - 그림에 적힌 날짜와 파일 이름의 날짜를 읽음
 - 테스트 앨범을 분석하고, 묶음을 열어 연도를 정하고, 결과에 반영되는 화면 흐름
