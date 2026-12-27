@@ -45,7 +45,7 @@ final class PermissionUITests: XCTestCase {
         capture("group")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '연도'")).firstMatch.tap()
         app.buttons["2023"].tap()
-        XCTAssertTrue(app.staticTexts["2023-01-01 ~ 2023-12-31"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '2023-01-01 ~ 2023-12-31'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["12개에 적용"].tap()
         XCTAssertTrue(app.buttons["12개 중 12개의 시기를 앎"].waitForExistence(timeout: 30), app.debugDescription)
         capture("dated")
