@@ -175,6 +175,23 @@ private let today = day("2026-12-27")
         #expect(book.evidence(["관계없는 글자"]).isEmpty)
     }
 
+    @Test func periodUsesTheWiderPossibleDates() throws {
+        let wide = period.replacingOccurrences(
+            of: #""hair""#, with: #""possibleStart":"2021-12-01","possibleEnd":"2022-04-01","note":"주의","hair""#
+        )
+        let entry = try book(wide).entries[0]
+        #expect(entry.range == DayRange(earliest: day("2021-12-01"), latest: day("2022-04-01")))
+        #expect(entry.note == "주의")
+        #expect(try book(period).entries[0].range == DayRange(earliest: day("2022-01-01"), latest: day("2022-03-01")))
+    }
+
+    /// 실제 활동 시기 파일은 저장소에 넣지 않는다. 경로를 알려 주면 읽히는지만 확인한다.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["REFERENCE_FILE"] != nil))
+    func readsTheLocalFile() throws {
+        let path = ProcessInfo.processInfo.environment["REFERENCE_FILE"]!
+        #expect(try !ReferenceBook(Data(contentsOf: URL(fileURLWithPath: path))).entries.isEmpty)
+    }
+
     @Test func ambiguousNamesAreNotEvidence() throws {
         let again = tour.replacingOccurrences(of: #""a""#, with: #""c""#).replacingOccurrences(of: "2023", with: "2024")
         let book = try book(tour + "," + again)

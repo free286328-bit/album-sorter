@@ -20,8 +20,15 @@ final class PermissionUITests: XCTestCase {
         let ready = app.staticTexts["앨범을 선택하세요."].waitForExistence(timeout: 30)
         capture("start")
         XCTAssertTrue(ready, app.debugDescription)
+    }
 
-        // 테스트 앨범을 만들어 촬영 시기 화면까지 따라가 본다.
+    /// 테스트 앨범을 만들어 촬영 시기를 정하는 화면까지 따라가 본다.
+    func testAnalysisScreens() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["시작"].tap()
+        XCTAssertTrue(app.staticTexts["앨범을 선택하세요."].waitForExistence(timeout: 30))
         app.buttons["테스트 앨범 만들기"].tap()
         let analyze = app.buttons["촬영 시기 알아보기"]
         XCTAssertTrue(analyze.waitForExistence(timeout: 30), app.debugDescription)
@@ -36,6 +43,12 @@ final class PermissionUITests: XCTestCase {
         group.tap()
         XCTAssertTrue(app.staticTexts["정할 시기"].waitForExistence(timeout: 30), app.debugDescription)
         capture("group")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '연도'")).firstMatch.tap()
+        app.buttons["2023"].tap()
+        XCTAssertTrue(app.staticTexts["2023-01-01 ~ 2023-12-31"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["12개에 적용"].tap()
+        XCTAssertTrue(app.buttons["12개 중 12개의 시기를 앎"].waitForExistence(timeout: 30), app.debugDescription)
+        capture("dated")
     }
 
     private func capture(_ name: String) {

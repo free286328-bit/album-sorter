@@ -113,20 +113,11 @@ struct GroupView: View {
     var body: some View {
         List {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 3)], spacing: 3) {
-                    ForEach(items, id: \.self) { id in cell(id) }
-                }
-                .listRowInsets(EdgeInsets())
-            } footer: {
-                Text("다른 때 찍은 것은 눌러서 빼 주세요.")
-            }
-            Section {
                 if let reference = model.reference {
                     Picker("활동 시기", selection: $entryID) {
                         Text("고르지 않음").tag(String?.none)
-                        ForEach(reference.entries) { entry in
-                            Text([entry.name, entry.hair].compactMap { $0 }.joined(separator: ", ")).tag(Optional(entry.id))
-                        }
+                        choices("머리 모양", reference.entries.filter(\.isPeriod))
+                        choices("공연과 행사", reference.entries.filter { !$0.isPeriod })
                     }
                     .pickerStyle(.navigationLink)
                 }
@@ -135,6 +126,7 @@ struct GroupView: View {
                     if year != nil { number("월", $month, Array(1...12)) }
                     if month != nil { number("일", $day, Array(1...31)) }
                 }
+                if let note = entry?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
                 LabeledContent("정할 시기", value: range?.label ?? "모름")
                 Button("\(chosen.count)개에 적용") {
                     Task {
@@ -152,12 +144,33 @@ struct GroupView: View {
             } footer: {
                 Text("아는 데까지만 고르세요. 앨범 순서는 바뀌지 않습니다.")
             }
+            Section {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 3)], spacing: 3) {
+                    ForEach(items, id: \.self) { id in cell(id) }
+                }
+                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text("다른 때 찍은 것은 눌러서 빼 주세요.")
+            }
         }
         .tint(.primary)
         .navigationTitle("\(items.count)개")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: year) { if year == nil { month = nil } }
         .onChange(of: month) { if month == nil { day = nil } }
+    }
+
+    private func choices(_ title: String, _ entries: [ReferenceBook.Entry]) -> some View {
+        Section(title) {
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name)
+                    if let hair = entry.hair { Text(hair).font(.footnote).foregroundStyle(.secondary) }
+                    Text(entry.range.label).font(.footnote).foregroundStyle(.secondary)
+                }
+                .tag(Optional(entry.id))
+            }
+        }
     }
 
     private func number(_ title: String, _ value: Binding<Int?>, _ choices: [Int]) -> some View {

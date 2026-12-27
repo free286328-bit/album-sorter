@@ -56,6 +56,7 @@ jobs:
             echo "SHOT $(basename "$shot") $(base64 -i shot.jpg | tr -d '\n')"
           done
       - name: Test against PhotoKit
+        if: ${{ !cancelled() }}
         run: >
           xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
           -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Results/PhotoKit.xcresult

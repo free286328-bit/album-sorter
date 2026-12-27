@@ -9,14 +9,21 @@ public struct ReferenceBook: Codable, Equatable, Sendable {
         public let kind: String
         public let start: Day
         public let end: Day
+        /// 그 모습이었을 수 있는 기간. start와 end는 자료로 확인한 첫날과 마지막 날이라 실제보다 좁다.
+        public let possibleStart: Day?
+        public let possibleEnd: Day?
         public let keywords: [String]?
         public let hair: String?
         public let outfit: String?
         public let place: String?
         public let sources: [URL]
         public let certainty: String?
+        /// 고를 때 보여 줄 주의 사항.
+        public let note: String?
 
-        public var range: DayRange { DayRange(earliest: start, latest: end)! }
+        public var range: DayRange {
+            DayRange(earliest: min(start, possibleStart ?? start), latest: max(end, possibleEnd ?? end))!
+        }
         public var isPeriod: Bool { kind == "period" }
     }
 
