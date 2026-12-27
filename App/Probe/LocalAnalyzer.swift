@@ -93,24 +93,27 @@ struct LocalAnalyzer: AssetAnalyzer {
         generator.requestedTimeToleranceAfter = tolerance
 
         let times = FrameSampler.scanTimes(duration: duration)
-        let scanned = try await hashes(at: times, from: generator)
-        let compared = try await hashes(at: FrameSampler.fingerprintTimes(duration: duration), from: generator)
+        let scanned = try await frames(at: times, from: generator)
+        let compared = try await frames(at: FrameSampler.fingerprintTimes(duration: duration), from: generator)
         guard !compared.isEmpty else { throw LocalAnalyzerError.unreadable }
 
         return LocalAnalysis(
             metadata: try await metadata(of: video, libraryDate: Self.day(asset.creationDate)),
-            fingerprint: fingerprint(asset, hashes: compared, duration: duration),
-            keyTimes: FrameSampler.representatives(scanned).map { times[$0] }
+            fingerprint: fingerprint(asset, hashes: compared.map(\.hash), duration: duration),
+            keyTimes: FrameSampler.representatives(scanned.map(\.hash)).map { scanned[$0].time }
         )
     }
 
-    private func hashes(at times: [Double], from generator: AVAssetImageGenerator) async throws -> [ImageHash] {
-        var result: [ImageHash] = []
+    /// 요청한 시각과 실제로 받은 장면의 시각은 조금 다를 수 있어 실제 시각을 함께 돌려준다.
+    private func frames(
+        at times: [Double], from generator: AVAssetImageGenerator
+    ) async throws -> [(time: Double, hash: ImageHash)] {
+        var result: [(time: Double, hash: ImageHash)] = []
         for time in times {
             try Task.checkCancellation()
-            let frame = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
-            guard let hash = Self.hash(frame) else { throw LocalAnalyzerError.unreadable }
-            result.append(hash)
+            let frame = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600))
+            guard let hash = Self.hash(frame.image) else { throw LocalAnalyzerError.unreadable }
+            result.append((frame.actualTime.seconds, hash))
         }
         return result
     }

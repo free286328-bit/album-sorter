@@ -1,0 +1,41 @@
+# 점검 앱을 아이폰에 무료로 설치하기
+
+**평소 쓰는 Apple 계정은 Sideloadly에 절대 입력하지 않는다.** 아이폰에 로그인된 계정도 바꾸지 않는다.
+
+Sideloadly는 Apple 공식 프로그램이 아니다. 여기 적힌 주소에서만 받는다. 이름이 비슷한 다른 사이트가 있다.
+
+## 1. 새 Apple 계정 만들기
+
+[account.apple.com](https://account.apple.com)에서 이 용도로만 쓸 계정을 만든다. 평소 계정과 다른 이메일 주소가 필요하고, 비밀번호도 다르게 정한다.
+
+## 2. 노트북에 설치하기
+
+1. Microsoft Store에서 받은 iTunes가 있으면 제거한다.
+2. [Apple의 iTunes](https://www.apple.com/itunes/download/win64)를 설치한다.
+3. [Sideloadly](https://sideloadly.io/SideloadlySetup64.exe)를 설치한다.
+4. 노트북을 다시 시작한다.
+
+## 3. 앱 파일 받기
+
+GitHub에 로그인한 상태로 [ipa 작업](https://github.com/free286328-bit/album-sorter/actions/workflows/ipa.yml)의 최신 실행에서 파일을 받아 압축을 푼다. `AlbumProbe.ipa`가 나온다.
+
+## 4. 아이폰에 넣기
+
+1. 아이폰을 케이블로 연결하고 아이폰에서 "신뢰"를 누른다.
+2. Sideloadly에 `AlbumProbe.ipa`를 끌어다 놓는다.
+3. **1번에서 새로 만든 계정**의 이메일을 넣고 Start를 누른다.
+
+## 5. 아이폰에서 허용하기
+
+1. 설정 > 일반 > VPN 및 기기 관리에서 새 계정의 이메일을 눌러 신뢰한다.
+2. 설정 > 개인정보 보호 및 보안 > 개발자 모드를 켠다. 아이폰이 다시 시작된다.
+
+## 6. 확인하기
+
+1. "앨범 순서 점검" 앱을 열고 "시작"을 누른 뒤 사진 전체 접근을 허용한다.
+2. "테스트 앨범 만들기"를 누른다. 번호 그림 12장이 새로 생긴다. 기존 사진은 쓰지 않는다.
+3. 사진 앱에서 "앨범정리 테스트" 앨범의 순서를 본다.
+4. "순서 뒤집기"를 누르고 사진 앱과 [iCloud.com](https://www.icloud.com/photos)에서 순서가 뒤집혔는지 본다.
+5. "처음 순서로 복원"을 누르고 되돌아왔는지 본다.
+
+확인이 끝나면 앱과 Sideloadly를 지우고, 테스트 앨범의 번호 그림을 삭제해도 된다.

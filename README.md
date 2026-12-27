@@ -4,7 +4,7 @@
 
 ## 지금 상태
 
-순서 변경은 가상 아이폰에서 확인했고, 설치해서 쓸 수 있는 앱은 아직 없다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
+순서 변경은 가상 아이폰에서 확인했고, 앨범을 정리하는 본 앱은 아직 없다. 순서 변경만 확인하는 점검 앱은 [docs/INSTALL.md](docs/INSTALL.md)를 따라 설치한다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
 
 ## 구성
 

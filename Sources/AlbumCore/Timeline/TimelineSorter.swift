@@ -27,7 +27,7 @@ public struct Proposal: Equatable, Sendable {
     public let onHold: [AssetID]
 }
 
-/// 기존 순서를 뼈대로 두고 새 자료만 끼워 넣는다.
+/// 자료를 촬영 시기에 맞는 자리에 놓은 순서를 제안한다. 앨범을 직접 바꾸지 않는다.
 public struct TimelineSorter: Sendable {
     private let records: [AssetID: TimingRecord]
     private let precedences: [Precedence]
@@ -44,6 +44,16 @@ public struct TimelineSorter: Sendable {
         }
     }
 
+    /// 앨범 전체를 다시 정리한다. 처음 연결할 때 한 번 쓰고, 그 뒤에는 `propose`로 새 자료만 넣는다.
+    /// - Parameter referenceCount: 앞에서부터 지금 순서를 참고할 자료의 수. 참고할 부분에서도 추정을 포함한
+    ///   근거와 어긋나는 자료는 옮기고, 나머지 뒷부분은 지금 순서와 관계없이 근거만으로 놓는다.
+    public func reorganize(order: [AssetID], referenceCount: Int) -> Proposal {
+        let reference = Array(order.prefix(max(0, referenceCount)))
+        let misplaced = suggestions(for: reference, includingEstimates: true).map(\.assetID)
+        return propose(order: order, unsorted: Set(order.dropFirst(reference.count)), accepted: Set(misplaced))
+    }
+
+    /// 기존 순서를 뼈대로 두고 새 자료만 끼워 넣는다.
     /// - Parameters:
     ///   - unsorted: 아직 정렬하지 않은 새 자료
     ///   - accepted: 사용자가 옮기기로 받아들인 기존 자료
@@ -187,13 +197,14 @@ public struct TimelineSorter: Sendable {
     }
 
     /// 확실한 근거끼리 모순 없는 가장 무거운 묶음을 남기고, 거기서 빠진 자료를 후보로 제안한다.
-    private func suggestions(for order: [AssetID]) -> [Suggestion] {
+    private func suggestions(for order: [AssetID], includingEstimates: Bool = false) -> [Suggestion] {
         let dated = order.compactMap { id -> (id: AssetID, range: DayRange, weight: Int)? in
             guard let (range, confidence) = resolved[id] else { return nil }
             switch confidence {
             case .confirmed: return (id, range, 1000)
             case .high: return (id, range, 100)
-            case .estimated, .onHold: return nil
+            case .estimated: return includingEstimates ? (id, range, 10) : nil
+            case .onHold: return nil
             }
         }
         let keep = consistentSubset(dated.map { ($0.range, $0.weight) })
@@ -240,6 +251,7 @@ public struct TimelineSorter: Sendable {
 /// 사용자가 정렬한 순서를 정답으로 삼아 제안의 정확도를 잰다.
 public enum OrderEvaluation {
     /// `items`가 다른 자료와 이루는 쌍 중 선후가 정답과 같은 비율.
+    /// `reference`에는 시기를 확인한 자료만 넣는다. 눈대중으로 정렬했거나 어지러운 부분은 정답이 아니다.
     public static func pairwiseAgreement(_ proposed: [AssetID], reference: [AssetID], items: Set<AssetID>) -> Double {
         let truth = Dictionary(uniqueKeysWithValues: reference.enumerated().map { ($1, $0) })
         let known = proposed.filter { truth[$0] != nil }

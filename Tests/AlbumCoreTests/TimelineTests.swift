@@ -131,6 +131,64 @@ func record(
         #expect(TimelineSorter(records: album + [weak]).propose(order: order + ["w"], unsorted: []).suggestions.isEmpty)
     }
 
+    @Test func reorganizeIgnoresMessyPart() {
+        let sorter = TimelineSorter(records: album + [TimingRecord(assetID: "unknown")])
+        let result = sorter.reorganize(order: ["a", "d", "unknown", "e", "c", "b"], referenceCount: 2)
+        #expect(result.order == ["a", "c", "b", "d", "e", "unknown"])
+        #expect(result.onHold == ["unknown"])
+    }
+
+    @Test func reorganizeWithoutReferenceSortsEverything() {
+        let result = TimelineSorter(records: album).reorganize(order: ["e", "d", "c", "b", "a"], referenceCount: 0)
+        #expect(result.order == ["a", "c", "b", "d", "e"])
+    }
+
+    @Test func reorganizeKeepsReferenceOrderWhereEvidenceIsSilent() {
+        let items = [
+            record("x", "2020-01-01", "2020-12-31", kinds: [.visual]), TimingRecord(assetID: "undated"),
+            record("y", "2020-01-01", "2020-12-31", kinds: [.visual]), record("late", "2021-06-01", "2021-07-01", kinds: [.visual]),
+            record("early", "2019-01-01", "2019-02-01", kinds: [.visual]),
+        ]
+        let result = TimelineSorter(records: items)
+            .reorganize(order: ["y", "undated", "x", "late", "early"], referenceCount: 5)
+        #expect(result.order == ["early", "y", "undated", "x", "late"])
+        #expect(result.placements.map(\.assetID) == ["early"])
+    }
+
+    /// 앞 60%는 눈대중으로 정렬되어 조금씩 어긋나고, 뒤는 완전히 섞인 앨범.
+    @Test(arguments: [600, 5000]) func reorganizeLargeAlbum(count: Int) {
+        var random = SeededGenerator(state: 21)
+        var records: [TimingRecord] = []
+        for index in 0..<count {
+            let center = 18_000 + index * 2000 / count
+            let slack = [10, 60, 200].randomElement(using: &random)!
+            let low = center - Int.random(in: 0...slack, using: &random)
+            records.append(TimingRecord(assetID: "asset-\(index)", evidence: index % 6 == 0 ? [] : [Evidence(
+                kind: .visual, range: DayRange(earliest: Day(number: low), latest: Day(number: low + slack))!, note: ""
+            )]))
+        }
+        let truth = records.map(\.assetID).shuffled(using: &random)
+        let rank = Dictionary(uniqueKeysWithValues: records.enumerated().map { ($1.assetID, $0) })
+        let split = count * 6 / 10
+        let eyeballed = truth.prefix(split)
+            .map { ($0, rank[$0]! + Int.random(in: -count / 10...count / 10, using: &random)) }
+            .sorted { $0.1 < $1.1 }.map(\.0)
+        let start = eyeballed + truth.dropFirst(split)
+
+        var result: Proposal!
+        let time = ContinuousClock().measure {
+            result = TimelineSorter(records: records).reorganize(order: start, referenceCount: split)
+        }
+        #expect(Set(result.order) == Set(start) && result.order.count == count)
+        #expect(Set(result.onHold) == Set(start.dropFirst(split).filter { rank[$0]! % 6 == 0 }))
+        let placed = result.order.filter { !result.onHold.contains($0) }
+        let reference = records.map(\.assetID)
+        let score = OrderEvaluation.pairwiseAgreement(placed, reference: reference, items: Set(placed))
+        let before = OrderEvaluation.pairwiseAgreement(start, reference: reference, items: Set(start))
+        #expect(score > 0.95 && score > before)
+        print("REORGANIZE n=\(count) before=\(before) after=\(score) time=\(time)")
+    }
+
     /// 1/5을 새 자료로 떼어 두고 다시 넣는다. 합성 자료이므로 AI 분석의 정확도와는 무관하다.
     @Test(arguments: [600, 5000]) func holdOut(count: Int) {
         var random = SeededGenerator(state: 3)
