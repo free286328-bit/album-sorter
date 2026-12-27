@@ -4,11 +4,12 @@
 
 ## 지금 상태
 
-실현 가능성 검증 단계이며, 설치해서 쓸 수 있는 앱은 아직 없다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
+순서 변경은 가상 아이폰에서 확인했고, 설치해서 쓸 수 있는 앱은 아직 없다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
 
 ## 구성
 
 - `Sources/AlbumCore`: 순서 계산, 백업, 적용, 복원
+- `Sources/AlbumCore/Timeline`: 촬영 시기 판단과 새 자료의 자리 제안
 - `App/Probe`: 테스트 앨범에서만 순서를 바꾸는 점검용 아이폰 앱
 - `App/ProbeTests`: 시뮬레이터의 PhotoKit으로 실행하는 테스트
 
