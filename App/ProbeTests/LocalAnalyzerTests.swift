@@ -25,7 +25,7 @@ final class LocalAnalyzerTests: XCTestCase {
         XCTAssertEqual(results[copy]?.metadata.evidence.map(\.kind), [.file])
         XCTAssertEqual(results[other]?.metadata.evidence.map(\.kind), [.file, .file])
         let groups = DuplicateFinder.groups([original, copy, other].map { (id: $0, fingerprint: results[$0]!.fingerprint) })
-        XCTAssertEqual(groups, [DuplicateGroup(items: [original, copy])])
+        XCTAssertEqual(groups.map(\.items), [[original, copy]])
     }
 
     func testVideos() async throws {
@@ -40,7 +40,7 @@ final class LocalAnalyzerTests: XCTestCase {
         XCTAssertEqual(results[original]?.metadata.evidence.first?.range, DayRange(on: Day(2024, 5, 1)!))
         XCTAssertFalse(results[copy]!.metadata.evidence.contains { $0.kind == .originalCapture })
         let groups = DuplicateFinder.groups([original, copy, other].map { (id: $0, fingerprint: results[$0]!.fingerprint) })
-        XCTAssertEqual(groups, [DuplicateGroup(items: [original, copy])])
+        XCTAssertEqual(groups.map(\.items), [[original, copy]])
     }
 
     func testSecondRunAnalyzesNothing() async throws {
@@ -49,9 +49,11 @@ final class LocalAnalyzerTests: XCTestCase {
         let asset = LocalAnalyzer.assetToAnalyze(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject!)
         let missing = AssetToAnalyze(id: "missing", version: asset.version)
         let first = try await AnalysisQueue(store: AnalysisStore(url: url), analyzer: LocalAnalyzer()).run([asset, missing])
-        XCTAssertEqual(first, AnalysisSummary(analyzed: 1, failed: ["missing"]))
+        XCTAssertEqual(first.analyzed, 1)
+        XCTAssertEqual(first.failed, ["missing"])
         let second = try await AnalysisQueue(store: AnalysisStore(url: url), analyzer: LocalAnalyzer()).run([asset])
-        XCTAssertEqual(second, AnalysisSummary(skipped: 1))
+        XCTAssertEqual(second.analyzed, 0)
+        XCTAssertEqual(second.skipped, 1)
     }
 
     // MARK: 준비
