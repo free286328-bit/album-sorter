@@ -17,13 +17,14 @@ Sideloadly는 Apple 공식 프로그램이 아니다. 여기 적힌 주소에서
 
 ## 3. 앱 파일 받기
 
-GitHub에 로그인한 상태로 [ipa 작업](https://github.com/free286328-bit/album-sorter/actions/workflows/ipa.yml)의 최신 실행에서 파일을 받아 압축을 푼다. `AlbumProbe.ipa`가 나온다.
+[AlbumProbe.ipa](https://github.com/free286328-bit/album-sorter/releases/download/probe-0.1.0/AlbumProbe.ipa)를 받는다. 로그인이나 압축 풀기는 필요 없다.
 
 ## 4. 아이폰에 넣기
 
 1. 아이폰을 케이블로 연결하고 아이폰에서 "신뢰"를 누른다.
 2. Sideloadly에 `AlbumProbe.ipa`를 끌어다 놓는다.
 3. **1번에서 새로 만든 계정**의 이메일을 넣고 Start를 누른다.
+4. `Login failed at apptokens (-22411)`이 나오면 새 계정으로 [developer.apple.com/account](https://developer.apple.com/account)에 로그인해 요청하는 확인을 마친 뒤 Start를 다시 누른다. 유료 가입은 하지 않는다. 한 번 이 방법으로 해결됐다.
 
 ## 5. 아이폰에서 허용하기
 
