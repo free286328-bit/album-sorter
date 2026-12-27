@@ -2,7 +2,10 @@ import AVFoundation
 import Vision
 import ImageIO
 struct Item { let label: String; let shoot: String; let whole: [Float]; let person: [Float]? }
-func run(_ r: VNImageBasedRequest, _ i: CGImage) { do { try VNImageRequestHandler(cgImage: i).perform([r]) } catch { print("ERR", error) } }
+let useCPU = ProcessInfo.processInfo.environment["CPU"] != nil
+func run(_ r: VNImageBasedRequest, _ i: CGImage) {
+    if useCPU, let st = try? r.supportedComputeStageDevices { for (k,v) in st { if let c = v.first(where: { if case .cpu = $0 { return true } else { return false } }) { r.setComputeDevice(c, for: k) } } }
+    do { try VNImageRequestHandler(cgImage: i).perform([r]) } catch { print("ERR", error) } }
 func vec(_ i: CGImage, _ a: CGRect?) -> [Float]? {
     let r = VNGenerateImageFeaturePrintRequest(); r.imageCropAndScaleOption = .scaleFill
     if let a { r.regionOfInterest = a }
@@ -27,6 +30,7 @@ for path in CommandLine.arguments.dropFirst() {
         for k in 0..<8 { if let f = try? await g.image(at: CMTime(seconds: s*(Double(k)+0.5)/8, preferredTimescale: 600)), let x = item(f.image, "\(n)-\(k)", n) { items.append(x) } }
     } else if let s = CGImageSourceCreateWithURL(u as CFURL, nil), let c = CGImageSourceCreateImageAtIndex(s,0,nil), let x = item(c, n, n) { items.append(x) }
 }
+if let i = items.first { let m = i.whole.map(abs).sorted(by: >); print("RESULT vector top", m.prefix(5), "median", m[m.count/2], "first", i.whole.prefix(6)) }
 print("RESULT items", items.count, "people", items.filter { $0.person != nil }.count, "dim", items.first?.whole.count ?? 0)
 func q(_ n: String, _ v: [Float]) { let s = v.sorted(); guard !s.isEmpty else { return print("RESULT",n,"none") }
     print("RESULT", n, "n=\(s.count)", [0,0.01,0.05,0.1,0.25,0.5,0.75,0.9,1].map { String(format:"%.2f", s[min(s.count-1,Int(Double(s.count)*$0))]) }.joined(separator:" ")) }

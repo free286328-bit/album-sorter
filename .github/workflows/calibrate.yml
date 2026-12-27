@@ -2,12 +2,8 @@ name: calibrate
 on: push
 jobs:
   run:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26, macos-14]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    runs-on: xcode-27
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -24,4 +20,16 @@ jobs:
           print('\n'.join('%012d'%i for i in ok[:120]))
           P
           for i in $(cat ids); do curl -fsSLO "http://images.cocodataset.org/val2017/$i.jpg"; done; ls | wc -l
-      - run: swiftc -O Calibrate/main.swift -o cal && ./cal m/*.mp4 m/*.jpg
+      - run: |
+          swiftc -O Calibrate/main.swift -o cal
+          echo "RESULT == mac"; ./cal m/*.mp4 m/*.jpg
+          echo "RESULT == mac cpu"; CPU=1 ./cal m/class*.mp4 m/0000000*.jpg
+      - run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          r = json.load(sys.stdin)["devices"]
+          print([d["udid"] for k in sorted(r) if "iOS" in k for d in r[k] if "iPhone" in d["name"]][-1])')
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios17.0-simulator Calibrate/main.swift -o simcal
+          echo "RESULT == sim"; xcrun simctl spawn "$UDID" "$PWD/simcal" "$PWD"/m/class*.mp4 "$PWD"/m/0000000*.jpg || true
+          echo "RESULT == sim cpu"; SIMCTL_CHILD_CPU=1 xcrun simctl spawn "$UDID" "$PWD/simcal" "$PWD"/m/class*.mp4 "$PWD"/m/0000000*.jpg || true
