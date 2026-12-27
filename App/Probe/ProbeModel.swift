@@ -112,7 +112,7 @@ final class ProbeModel: ObservableObject {
                 target: transform(state.order), basedOn: state.order, albumID: state.id
             )
             try await self.load(state.id)
-            guard case .applied(_, let count) = result else { return "바꿀 것이 없습니다." }
+            guard case .applied(_, let count, _) = result else { return "바꿀 것이 없습니다." }
             return "\(count)번 옮긴 뒤 다시 읽어 확인했습니다. 사진 앱에서도 같은 순서인지 보세요."
         }
     }

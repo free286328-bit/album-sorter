@@ -30,21 +30,28 @@ final class PhotoLibraryTests: XCTestCase {
         XCTAssertEqual(state.order.count, 3)
     }
 
-    func testManyMovesInOneChangeThenRestore() async throws {
+    /// PhotoKit이 이동을 묶어 요청할 때 가끔 어긋나므로 여러 번 반복한다.
+    func testRepeatedShufflesAndRestore() async throws {
         let service = try makeService()
-        let id = try await TestAlbum.create(count: 12)
-        let original = try await library.state(albumID: id).order
-
-        for target in [Array(original.reversed()), original.shuffled()] {
-            let current = try await library.state(albumID: id).order
-            let result = try await service.apply(target: target, basedOn: current, albumID: id)
-            let after = try await library.state(albumID: id).order
-            XCTAssertEqual(after, target)
-            if target == Array(original.reversed()), case .applied(let snapshotID, _) = result {
-                _ = try await service.restore(snapshotID: snapshotID)
-                let restored = try await library.state(albumID: id).order
-                XCTAssertEqual(restored, original)
+        for (count, rounds) in [(12, 25), (100, 8)] {
+            let id = try await TestAlbum.create(count: count)
+            let original = try await library.state(albumID: id).order
+            var changes: [Int] = []
+            var firstSnapshot: UUID?
+            for round in 1...rounds {
+                let current = try await library.state(albumID: id).order
+                let target = round == 1 ? current.reversed() : current.shuffled()
+                let result = try await service.apply(target: target, basedOn: current, albumID: id)
+                guard case .applied(let snapshotID, _, let changeCount) = result else { continue }
+                firstSnapshot = firstSnapshot ?? snapshotID
+                changes.append(changeCount)
+                let after = try await library.state(albumID: id).order
+                XCTAssertEqual(after, target)
             }
+            print("PROBE n=\(count) changes per reorder:", changes)
+            _ = try await service.restore(snapshotID: XCTUnwrap(firstSnapshot))
+            let restored = try await library.state(albumID: id).order
+            XCTAssertEqual(restored, original)
         }
     }
 

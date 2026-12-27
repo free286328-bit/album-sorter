@@ -5,7 +5,7 @@ import Testing
 struct Offline: Error {}
 
 actor FakeLibrary: AlbumLibrary {
-    enum Fault { case none, failBeforeApply, partialApply, crashAfterApply, unreadableAfterFailure }
+    enum Fault { case none, failBeforeApply, stuckAfterFirstMove, misplacesOne, itemAddedDuringApply, crashAfterApply, unreadableAfterFailure }
 
     var order: [AssetID]
     var title = "앨범정리 테스트"
@@ -33,7 +33,15 @@ actor FakeLibrary: AlbumLibrary {
         switch fault {
         case .none: order = OrderPlanner.applying(moves, to: order)
         case .failBeforeApply: throw Offline()
-        case .partialApply: order = OrderPlanner.applying(Array(moves.prefix(1)), to: order)
+        case .stuckAfterFirstMove:
+            if applyCount == 1 { order = OrderPlanner.applying(Array(moves.prefix(1)), to: order) }
+        case .misplacesOne:
+            // 실제 PhotoKit에서 관찰된 동작: 여러 이동을 묶으면 한 항목이 다른 자리에 놓인다.
+            order = OrderPlanner.applying(moves, to: order)
+            if moves.count > 1 { order.insert(order.remove(at: 1), at: 9) }
+        case .itemAddedDuringApply:
+            order = OrderPlanner.applying(moves, to: order)
+            order.insert("new", at: 3)
         case .crashAfterApply:
             order = OrderPlanner.applying(moves, to: order)
             throw Offline()
@@ -69,7 +77,7 @@ struct FailingStore: OrderStore {
     }
 
     func snapshotID(_ result: ReorderResult) throws -> UUID {
-        guard case .applied(let id, _) = result else { throw Offline() }
+        guard case .applied(let id, _, _) = result else { throw Offline() }
         return id
     }
 
@@ -132,9 +140,9 @@ struct FailingStore: OrderStore {
         #expect(await library.order == target)
     }
 
-    @Test func partialApplyIsDetectedAndRecoverable() async throws {
+    @Test func stuckApplyIsDetectedAndRecoverable() async throws {
         let (library, store, service) = try make()
-        await library.set(fault: .partialApply)
+        await library.set(fault: .stuckAfterFirstMove)
         await #expect(throws: ReorderError.self) {
             try await service.apply(target: target, basedOn: original, albumID: "A")
         }
@@ -147,6 +155,26 @@ struct FailingStore: OrderStore {
         try await service.acknowledgeInterrupted()
         _ = try await service.restore(snapshotID: pending.snapshotID)
         #expect(await library.order == original)
+    }
+
+    @Test func correctsItemsThatPhotoKitMisplaces() async throws {
+        let (library, store, service) = try make()
+        await library.set(fault: .misplacesOne)
+        let result = try await service.apply(target: target, basedOn: original, albumID: "A")
+        #expect(await library.order == target)
+        guard case .applied(_, _, let changes) = result else { throw Offline() }
+        #expect(changes == 2)
+        #expect(try store.pending() == nil)
+    }
+
+    @Test func stopsWhenItemsAreAddedDuringApply() async throws {
+        let (library, store, service) = try make()
+        await library.set(fault: .itemAddedDuringApply)
+        await #expect(throws: ReorderError.self) {
+            try await service.apply(target: target, basedOn: original, albumID: "A")
+        }
+        #expect(await library.applyCount == 1)
+        #expect(try store.pending() != nil)
     }
 
     @Test func recognisesCompletedWorkAfterRestart() async throws {

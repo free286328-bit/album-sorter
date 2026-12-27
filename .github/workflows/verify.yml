@@ -48,8 +48,8 @@ jobs:
         run: >
           xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
           -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Results/PhotoKit.xcresult
-          -parallel-testing-enabled NO -only-testing:ProbeTests/ReorderExperiments
-          -test-timeouts-enabled YES -default-test-execution-time-allowance 180
+          -parallel-testing-enabled NO -only-testing:ProbeTests
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 300
           -maximum-test-execution-time-allowance 300
       - uses: actions/upload-artifact@v4
         if: always()

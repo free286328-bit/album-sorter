@@ -37,7 +37,8 @@ public enum ReorderError: Error, Equatable {
 
 public enum ReorderResult: Equatable, Sendable {
     case unchanged
-    case applied(snapshotID: UUID, moveCount: Int)
+    /// `changeCount`는 사진 보관함에 변경을 요청한 횟수다. 1보다 크면 어긋난 항목을 다시 맞춘 것이다.
+    case applied(snapshotID: UUID, moveCount: Int, changeCount: Int)
 }
 
 public enum InterruptedState: Equatable, Sendable {
@@ -50,6 +51,11 @@ public enum InterruptedState: Equatable, Sendable {
 
 /// 확인 → 백업 → 적용 → 다시 읽어 검증하는 순서를 강제한다.
 public actor ReorderService {
+    /// PhotoKit은 여러 이동을 한 번에 요청하면 가끔 일부를 다른 자리에 둔다(docs/TEST_RESULTS.md).
+    /// 처음 몇 번은 묶어서 요청하고, 그래도 남으면 하나씩 옮긴다.
+    private static let batchedChanges = 3
+    private static let maximumChanges = 60
+
     private let library: any AlbumLibrary
     private let store: any OrderStore
     private let isWritable: @Sendable (AlbumState) -> Bool
@@ -85,8 +91,9 @@ public actor ReorderService {
             PendingReorder(albumID: albumID, snapshotID: snapshot.id, before: expected, target: target)
         )
 
+        let changeCount: Int
         do {
-            try await library.apply(moves, albumID: albumID, expected: expected)
+            changeCount = try await converge(from: expected, to: target, albumID: albumID, snapshotID: snapshot.id)
         } catch {
             // 바뀐 것이 없다고 확인될 때만 기록을 지운다. 확인하지 못하면 남겨 다음에 점검한다.
             if let after = try? await library.state(albumID: albumID), after.order == expected {
@@ -94,12 +101,26 @@ public actor ReorderService {
             }
             throw error
         }
-
-        guard try await library.state(albumID: albumID).order == target else {
-            throw ReorderError.verificationFailed(snapshotID: snapshot.id)
-        }
         try store.clearPending()
-        return .applied(snapshotID: snapshot.id, moveCount: moves.count)
+        return .applied(snapshotID: snapshot.id, moveCount: moves.count, changeCount: changeCount)
+    }
+
+    /// 적용하고 다시 읽어 남은 차이만 또 옮긴다. 다시 읽은 순서가 목표와 같을 때만 성공이다.
+    private func converge(
+        from expected: [AssetID], to target: [AssetID], albumID: String, snapshotID: UUID
+    ) async throws -> Int {
+        let members = Set(target)
+        var current = expected
+        for change in 1...Self.maximumChanges {
+            let remaining = try OrderPlanner.moves(from: current, to: target)
+            let batch = change <= Self.batchedChanges ? remaining : Array(remaining.prefix(1))
+            try await library.apply(batch, albumID: albumID, expected: current)
+            current = try await library.state(albumID: albumID).order
+            if current == target { return change }
+            // 도중에 자료가 추가되거나 빠졌으면 더 건드리지 않는다.
+            guard current.count == members.count, Set(current) == members else { break }
+        }
+        throw ReorderError.verificationFailed(snapshotID: snapshotID)
     }
 
     /// 복원도 일반 적용과 같은 절차를 거치므로 복원 직전 순서 역시 백업된다.
