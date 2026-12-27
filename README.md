@@ -1,0 +1,25 @@
+# 앨범 정리
+
+아이폰 기본 사진 앱의 앨범을 실제 촬영 시기 순으로 정렬하는 개인용 앱이다. 사진 원본은 건드리지 않고 앨범 안의 순서만 바꾼다.
+
+## 지금 상태
+
+실현 가능성 검증 단계이며, 설치해서 쓸 수 있는 앱은 아직 없다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
+
+## 구성
+
+- `Sources/AlbumCore`: 순서 계산, 백업, 적용, 복원
+- `App/Probe`: 테스트 앨범에서만 순서를 바꾸는 점검용 아이폰 앱
+- `App/ProbeTests`: 시뮬레이터의 PhotoKit으로 실행하는 테스트
+
+## 테스트 실행
+
+핵심 로직은 Swift 6이 있는 곳이면 어디서나 실행된다.
+
+    swift test
+
+Docker만 있다면 다음과 같이 실행한다.
+
+    docker run --rm -v "$PWD":/w -w /w swift:6.2 swift test
+
+점검 앱은 Mac이 필요하다. `.github/workflows/verify.yml`이 GitHub의 Mac에서 빌드와 테스트를 실행한다.

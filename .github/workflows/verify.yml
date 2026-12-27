@@ -1,0 +1,50 @@
+name: verify
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+  photokit:
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      BUNDLE: com.albumsorter.probe
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: cd App && xcodegen generate
+      - name: Choose an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          print([d["udid"] for r in sorted(runtimes) if "iOS" in r for d in runtimes[r] if "iPhone" in d["name"]][-1])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build
+        run: >
+          xcodebuild build-for-testing -project App/AlbumProbe.xcodeproj -scheme Probe
+          -destination "id=$UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+      - name: Allow photo access in the simulator
+        run: |
+          xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/Probe.app
+          xcrun simctl privacy "$UDID" grant photos "$BUNDLE"
+      - name: Test against PhotoKit
+        run: >
+          xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
+          -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Probe.xcresult
+          -parallel-testing-enabled NO
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-result
+          path: Probe.xcresult

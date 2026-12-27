@@ -1,0 +1,46 @@
+name: AlbumProbe
+options:
+  bundleIdPrefix: com.albumsorter
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  AlbumCore:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Probe:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    dependencies:
+      - package: AlbumCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.albumsorter.probe
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 앨범 순서 점검
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 앨범의 순서를 읽고, 테스트 앨범의 순서를 바꿨다가 되돌리는 데 사용합니다.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  ProbeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ProbeTests]
+    dependencies:
+      - target: Probe
+      - package: AlbumCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Probe:
+    build:
+      targets:
+        Probe: all
+        ProbeTests: [test]
+    test:
+      targets: [ProbeTests]
