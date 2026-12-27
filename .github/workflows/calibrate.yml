@@ -1,0 +1,23 @@
+name: calibrate
+on: push
+jobs:
+  run:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir m; cd m
+          for v in classroom face-demographics-walking face-demographics-walking-and-pause head-pose-face-detection-female head-pose-face-detection-male head-pose-face-detection-female-and-male people-detection one-by-one-person-detection store-aisle-detection worker-zone-detection; do
+            curl -fsSLO "https://github.com/intel-iot-devkit/sample-videos/raw/master/$v.mp4" || echo "missing $v"; done
+          curl -fsSL -o c.zip http://images.cocodataset.org/annotations/annotations_trainval2017.zip && unzip -q c.zip annotations/person_keypoints_val2017.json
+          python3 - <<'P' > ids
+          import json
+          d=json.load(open('annotations/person_keypoints_val2017.json'));a={}
+          size={i['id']:i['width']*i['height'] for i in d['images']}
+          for x in d['annotations']: a.setdefault(x['image_id'],[]).append(x['area'])
+          ok=sorted(i for i,v in a.items() if len(v)<=2 and max(v)>0.15*size[i])
+          print('\n'.join('%012d'%i for i in ok[:120]))
+          P
+          for i in $(cat ids); do curl -fsSLO "http://images.cocodataset.org/val2017/$i.jpg"; done; ls | wc -l
+      - run: swiftc -O Calibrate/main.swift -o cal && ./cal m/*.mp4 m/*.jpg
