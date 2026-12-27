@@ -96,6 +96,7 @@ private let today = day("2026-12-27")
         #expect((40...200).contains(groups.count), "묶음 \(groups.count)개")
         #expect(groups.allSatisfy { Set($0.items.map { $0.split(separator: "-")[0] }).count == 1 })
         #expect(SceneGrouper.limit([], fraction: 0.5) == 0)
+        #expect(SceneGrouper.limit([0.1, 0.9], fraction: 0.9, ceiling: 0.6) == 0.6)
     }
 
     @Test func videoMatchesByItsClosestScene() {

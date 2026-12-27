@@ -11,6 +11,15 @@ final class AnalysisModel: ObservableObject {
         case normal = 0.015
         case loose = 0.04
 
+        /// 공개 예시로 잰 값이다. 같은 영상의 장면끼리는 절반이 0.55 아래, 다른 영상과 사진은 95%가 0.9 위였다.
+        var ceiling: Float {
+            switch self {
+            case .strict: 0.45
+            case .normal: 0.6
+            case .loose: 0.75
+            }
+        }
+
         var id: Double { rawValue }
         var title: String {
             switch self {
@@ -144,14 +153,14 @@ final class AnalysisModel: ObservableObject {
         guard let store else { return }
         refreshCount += 1
         let current = refreshCount
-        let (order, reference, fraction) = (order, reference, grouping.rawValue)
+        let (order, reference, grouping) = (order, reference, grouping)
         let result = await Task.detached(priority: .userInitiated) {
             let entries = await store.analyses
             let done = order.compactMap { id in entries[id]?.result.map { (id: id, result: $0) } }
             let distances = SceneGrouper.sortedDistances(done.map(\.result.features))
             let groups = SceneGrouper.groups(
                 done.map { ($0.id, $0.result.features) },
-                maximumDistance: SceneGrouper.limit(distances, fraction: fraction)
+                maximumDistance: SceneGrouper.limit(distances, fraction: grouping.rawValue, ceiling: grouping.ceiling)
             )
             let duplicates = DuplicateFinder.groups(done.map { ($0.id, $0.result.fingerprint) })
             let records = GroupDating.spread(

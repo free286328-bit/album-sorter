@@ -57,10 +57,10 @@ public enum SceneGrouper {
         return result.sorted()
     }
 
-    /// 가까운 쌍부터 `fraction`만큼을 비슷하다고 볼 때의 거리.
-    public static func limit(_ sortedDistances: [Float], fraction: Double) -> Float {
+    /// 가까운 쌍부터 `fraction`만큼을 비슷하다고 볼 때의 거리. `ceiling`을 넘지 않는다.
+    public static func limit(_ sortedDistances: [Float], fraction: Double, ceiling: Float = .infinity) -> Float {
         guard !sortedDistances.isEmpty else { return 0 }
-        return sortedDistances[min(sortedDistances.count - 1, Int(Double(sortedDistances.count) * fraction))]
+        return min(ceiling, sortedDistances[min(sortedDistances.count - 1, Int(Double(sortedDistances.count) * fraction))])
     }
 
     /// 묶음 전체와의 평균 거리로 비교한다. 이웃끼리만 비슷한 자료가 사슬처럼 이어져 한 묶음이 되는 것을 막는다.
