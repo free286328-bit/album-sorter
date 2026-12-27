@@ -23,8 +23,11 @@ jobs:
       BUNDLE: com.albumsorter.probe
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: cd App && xcodegen generate
+      - name: Generate the Xcode project
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.43.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          cd App && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Choose an iPhone simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '
