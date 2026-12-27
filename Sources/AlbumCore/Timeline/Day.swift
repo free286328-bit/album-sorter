@@ -71,6 +71,18 @@ public struct DayRange: Hashable, Codable, Sendable {
         latest = day
     }
 
+    /// 아는 데까지만 적은 날짜. 월이나 일을 모르면 그 해나 그 달 전체가 된다.
+    public init?(year: Int, month: Int?, day: Int?) {
+        guard let first = Day(year, month ?? 1, day ?? 1) else { return nil }
+        if month != nil, day != nil {
+            self.init(on: first)
+        } else {
+            guard day == nil else { return nil }
+            let next = month.map { $0 == 12 ? Day(year + 1, 1, 1)! : Day(year, $0 + 1, 1)! } ?? Day(year + 1, 1, 1)!
+            self.init(earliest: first, latest: Day(number: next.number - 1))
+        }
+    }
+
     public var isSingleDay: Bool { earliest != nil && earliest == latest }
     public var isBounded: Bool { earliest != nil && latest != nil }
 

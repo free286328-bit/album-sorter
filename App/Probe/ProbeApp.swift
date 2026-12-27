@@ -1,5 +1,4 @@
 import AlbumCore
-import Photos
 import SwiftUI
 
 @main
@@ -35,12 +34,13 @@ struct ProbeView: View {
             }
             .tint(.primary)
             .disabled(model.isWorking)
-            .navigationTitle("앨범 순서 점검")
+            .navigationTitle("앨범 정리")
         }
     }
 
     private func albumSection(_ album: AlbumState) -> some View {
         Section {
+            NavigationLink("촬영 시기 알아보기") { AnalysisView(albumID: album.id, title: album.title) }
             LabeledContent("자료 수", value: "\(album.order.count)")
             LabeledContent("순서 변경 허용", value: album.canRearrange ? "예" : "아니요")
             ScrollView(.horizontal) {
@@ -59,29 +59,6 @@ struct ProbeView: View {
         } footer: {
             if !TestAlbum.isWritable(album) {
                 Text("이 앨범은 읽기만 합니다. 순서를 바꾸지 않습니다.")
-            }
-        }
-    }
-}
-
-private struct Thumbnail: View {
-    let asset: PHAsset
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            Color(.secondarySystemFill)
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
-        }
-        .frame(width: 72, height: 72)
-        .clipped()
-        .onAppear {
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = false
-            PHImageManager.default().requestImage(
-                for: asset, targetSize: CGSize(width: 216, height: 216), contentMode: .aspectFill, options: options
-            ) { result, _ in
-                if let result { image = result }
             }
         }
     }

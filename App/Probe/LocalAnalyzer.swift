@@ -2,16 +2,22 @@ import AlbumCore
 import AVFoundation
 import ImageIO
 import Photos
+import Vision
 
 enum LocalAnalyzerError: Error {
     case assetMissing
     case unreadable
+    case timedOut
 }
 
 /// 사진 보관함의 자료를 기기 안에서 분석한다. 읽기만 하며 어떤 것도 외부로 보내지 않는다.
 /// 원본이 iCloud에만 있으면 분석하는 동안 내려받는다.
 struct LocalAnalyzer: AssetAnalyzer {
     private static let previewSize = 256
+    /// 작은 자막과 워터마크를 읽을 수 있는 크기.
+    private static let readingSize = 1600
+    /// 자료 하나에 쓰는 최대 시간. 내려받기가 멈춘 자료 하나 때문에 전체가 멈추지 않게 한다.
+    private static let timeLimit = Duration.seconds(300)
 
     static func assetToAnalyze(_ asset: PHAsset) -> AssetToAnalyze {
         AssetToAnalyze(
@@ -31,7 +37,15 @@ struct LocalAnalyzer: AssetAnalyzer {
             throw LocalAnalyzerError.assetMissing
         }
         do {
-            return item.mediaType == .video ? try await analyzeVideo(item) : try await analyzePhoto(item)
+            return try await withThrowingTaskGroup(of: LocalAnalysis.self) { group in
+                group.addTask { item.mediaType == .video ? try await analyzeVideo(item) : try await analyzePhoto(item) }
+                group.addTask {
+                    try await Task.sleep(for: Self.timeLimit)
+                    throw LocalAnalyzerError.timedOut
+                }
+                defer { group.cancelAll() }
+                return try await group.next()!
+            }
         } catch where Self.isTemporary(error) {
             throw AnalysisError.unavailable("iCloud에서 원본을 받지 못했습니다")
         }
@@ -42,13 +56,11 @@ struct LocalAnalyzer: AssetAnalyzer {
     private func analyzePhoto(_ asset: PHAsset) async throws -> LocalAnalysis {
         let data = try await originalData(asset)
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: Self.previewSize,
-              ] as CFDictionary),
+              let preview = Self.thumbnail(source, size: Self.previewSize),
+              let large = Self.thumbnail(source, size: Self.readingSize),
               let hash = Self.hash(preview)
         else { throw LocalAnalyzerError.unreadable }
+        let scene = SceneReader.read(large)
 
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
@@ -60,8 +72,19 @@ struct LocalAnalyzer: AssetAnalyzer {
                 libraryDate: Self.day(asset.creationDate)
             ),
             fingerprint: fingerprint(asset, hashes: [hash], duration: 0),
-            keyTimes: []
+            keyTimes: [],
+            fileName: Self.fileName(asset),
+            screenText: scene.text,
+            features: [scene.feature].compactMap { $0 }
         )
+    }
+
+    private static func thumbnail(_ source: CGImageSource, size: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: size,
+        ] as CFDictionary)
     }
 
     private func originalData(_ asset: PHAsset) async throws -> Data {
@@ -69,13 +92,9 @@ struct LocalAnalyzer: AssetAnalyzer {
         options.version = .original
         options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = true
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await request { finish in
             PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
-                if let data {
-                    continuation.resume(returning: data)
-                } else {
-                    continuation.resume(throwing: info?[PHImageErrorKey] as? Error ?? LocalAnalyzerError.unreadable)
-                }
+                finish(data, info)
             }
         }
     }
@@ -97,10 +116,25 @@ struct LocalAnalyzer: AssetAnalyzer {
         let compared = try await frames(at: FrameSampler.fingerprintTimes(duration: duration), from: generator)
         guard !compared.isEmpty else { throw LocalAnalyzerError.unreadable }
 
+        let keyTimes = FrameSampler.representatives(scanned.map(\.hash)).map { scanned[$0].time }
+        generator.maximumSize = CGSize(width: Self.readingSize, height: Self.readingSize)
+        var text: [String] = []
+        var features: [SceneFeature] = []
+        for time in keyTimes {
+            try Task.checkCancellation()
+            let frame = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600))
+            let scene = SceneReader.read(frame.image)
+            text += scene.text.filter { !text.contains($0) }
+            if let feature = scene.feature { features.append(feature) }
+        }
+
         return LocalAnalysis(
             metadata: try await metadata(of: video, libraryDate: Self.day(asset.creationDate)),
             fingerprint: fingerprint(asset, hashes: compared.map(\.hash), duration: duration),
-            keyTimes: FrameSampler.representatives(scanned.map(\.hash)).map { scanned[$0].time }
+            keyTimes: keyTimes,
+            fileName: Self.fileName(asset),
+            screenText: text,
+            features: features
         )
     }
 
@@ -122,13 +156,9 @@ struct LocalAnalyzer: AssetAnalyzer {
         let options = PHVideoRequestOptions()
         options.version = .original
         options.isNetworkAccessAllowed = true
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await request { finish in
             PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { video, _, info in
-                if let video {
-                    continuation.resume(returning: video)
-                } else {
-                    continuation.resume(throwing: info?[PHImageErrorKey] as? Error ?? LocalAnalyzerError.unreadable)
-                }
+                finish(video, info)
             }
         }
     }
@@ -152,6 +182,30 @@ struct LocalAnalyzer: AssetAnalyzer {
     }
 
     // MARK: 공통
+
+    /// 사진 보관함에 요청하고, 취소되면 요청도 취소한 뒤 바로 돌아온다.
+    private func request<Value>(
+        _ start: (_ finish: @escaping (Value?, [AnyHashable: Any]?) -> Void) -> PHImageRequestID
+    ) async throws -> Value {
+        let pending = PendingRequest<Value>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending.begin(continuation)
+                let id = start { value, info in
+                    pending.finish(value.map(Result.success)
+                        ?? .failure(info?[PHImageErrorKey] as? Error ?? LocalAnalyzerError.unreadable))
+                }
+                pending.started(id)
+            }
+        } onCancel: {
+            pending.cancel()
+        }
+    }
+
+    private static func fileName(_ asset: PHAsset) -> String? {
+        let resources = PHAssetResource.assetResources(for: asset)
+        return (resources.first { $0.type == .photo || $0.type == .video } ?? resources.first)?.originalFilename
+    }
 
     private func fingerprint(_ asset: PHAsset, hashes: [ImageHash], duration: Double) -> VisualFingerprint {
         VisualFingerprint(hashes: hashes, pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight, duration: duration)
@@ -184,5 +238,42 @@ struct LocalAnalyzer: AssetAnalyzer {
             return photos.code == .networkAccessRequired || photos.code == .networkError
         }
         return [NSURLErrorDomain, "CKErrorDomain", "CloudPhotoLibraryErrorDomain"].contains((error as NSError).domain)
+    }
+}
+
+/// 응답과 취소 중 먼저 온 것 하나만 전달한다.
+private final class PendingRequest<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, Error>?
+    private var requestID: PHImageRequestID?
+    private var isCancelled = false
+
+    func begin(_ continuation: CheckedContinuation<Value, Error>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    func started(_ id: PHImageRequestID) {
+        let cancelled = lock.withLock {
+            requestID = id
+            return isCancelled
+        }
+        if cancelled { cancel() }
+    }
+
+    func finish(_ result: Result<Value, Error>) {
+        let waiting = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(with: result)
+    }
+
+    func cancel() {
+        let id = lock.withLock {
+            isCancelled = true
+            return requestID
+        }
+        if let id { PHImageManager.default().cancelImageRequest(id) }
+        finish(.failure(CancellationError()))
     }
 }

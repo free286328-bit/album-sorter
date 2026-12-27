@@ -18,9 +18,30 @@ final class PermissionUITests: XCTestCase {
         }
 
         let ready = app.staticTexts["앨범을 선택하세요."].waitForExistence(timeout: 30)
+        capture("start")
+        XCTAssertTrue(ready, app.debugDescription)
+
+        // 테스트 앨범을 만들어 촬영 시기 화면까지 따라가 본다.
+        app.buttons["테스트 앨범 만들기"].tap()
+        let analyze = app.buttons["촬영 시기 알아보기"]
+        XCTAssertTrue(analyze.waitForExistence(timeout: 30), app.debugDescription)
+        analyze.tap()
+        app.buttons["분석 시작"].tap()
+        let finished = app.staticTexts["분석을 마쳤습니다."].waitForExistence(timeout: 120)
+        capture("analysis")
+        XCTAssertTrue(finished, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["비슷한 장면끼리"].waitForExistence(timeout: 30))
+        let group = app.buttons.matching(NSPredicate(format: "label CONTAINS '시기를 앎'")).firstMatch
+        for _ in 0..<5 where !group.isHittable { app.swipeUp() }
+        group.tap()
+        XCTAssertTrue(app.staticTexts["정할 시기"].waitForExistence(timeout: 30), app.debugDescription)
+        capture("group")
+    }
+
+    private func capture(_ name: String) {
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = name
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        XCTAssertTrue(ready, app.debugDescription)
     }
 }

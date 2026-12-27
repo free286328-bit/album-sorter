@@ -46,6 +46,15 @@ jobs:
           -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Results/Permission.xcresult
           -parallel-testing-enabled NO -only-testing:ProbeUITests
           -test-timeouts-enabled YES -default-test-execution-time-allowance 180
+      # 화면은 시뮬레이터에서 만든 번호 그림만 보여 준다.
+      - name: Print small screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path Results/Permission.xcresult --output-path Shots || exit 0
+          for shot in Shots/*.png; do
+            sips -s format jpeg -s formatOptions 50 -Z 900 "$shot" --out shot.jpg >/dev/null
+            echo "SHOT $(basename "$shot") $(base64 -i shot.jpg | tr -d '\n')"
+          done
       - name: Test against PhotoKit
         run: >
           xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe

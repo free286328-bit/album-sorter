@@ -9,8 +9,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Probe:
     type: application
@@ -22,8 +22,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.albumsorter.probe
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: 앨범 순서 점검
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 앨범의 순서를 읽고, 테스트 앨범의 순서를 바꿨다가 되돌리는 데 사용합니다.
+        INFOPLIST_KEY_CFBundleDisplayName: 앨범 정리
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 앨범의 순서와 사진의 촬영 시기를 기기 안에서 읽고, 테스트 앨범의 순서를 바꿨다가 되돌리는 데 사용합니다.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1"
   ProbeTests:

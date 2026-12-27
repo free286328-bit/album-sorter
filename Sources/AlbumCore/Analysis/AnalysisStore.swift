@@ -21,17 +21,53 @@ public struct LocalAnalysis: Hashable, Codable, Sendable {
     public let fingerprint: VisualFingerprint
     /// 영상에서 자세히 볼 대표 장면의 시각(초).
     public let keyTimes: [Double]
+    public let fileName: String?
+    /// 화면에서 읽은 글자. 기기 안에만 저장한다.
+    public let screenText: [String]
+    /// 사진은 하나, 영상은 대표 장면마다 하나. 기기가 계산하지 못하면 비어 있다.
+    public let features: [SceneFeature]
 
-    public init(metadata: CaptureMetadata, fingerprint: VisualFingerprint, keyTimes: [Double]) {
+    public init(
+        metadata: CaptureMetadata, fingerprint: VisualFingerprint, keyTimes: [Double],
+        fileName: String? = nil, screenText: [String] = [], features: [SceneFeature] = []
+    ) {
         self.metadata = metadata
         self.fingerprint = fingerprint
         self.keyTimes = keyTimes
+        self.fileName = fileName
+        self.screenText = screenText
+        self.features = features
     }
+
+    /// 원본 촬영 정보가 있으면 글자에서 찾은 날짜는 쓰지 않는다. 포스터나 게시물의 날짜일 수 있기 때문이다.
+    public func evidence(today: Day) -> [Evidence] {
+        var result = metadata.evidence
+        if result.contains(where: { $0.kind == .originalCapture }) { return result }
+        // 저장한 날보다 늦은 날짜는 촬영일일 수 없다.
+        let today = min(today, metadata.libraryDate ?? today)
+        if let fileName, let day = PostedDate.day(fileName: fileName, upTo: today) {
+            result.append(Evidence(kind: .posted, range: DayRange(on: day), note: "트위터에 올라온 날"))
+        } else if let fileName, let day = only(DateText.days(in: fileName, upTo: today)) {
+            let saved = DateText.isNamedWhenSaved(fileName)
+            result.append(Evidence(
+                kind: saved ? .file : .fileName, range: DayRange(on: day),
+                note: saved ? "저장한 날로 붙은 파일 이름" : "파일 이름의 날짜"
+            ))
+        }
+        let written = screenText.reduce(into: Set<Day>()) { $0.formUnion(DateText.days(in: $1, upTo: today)) }
+        if let day = only(written) {
+            result.append(Evidence(kind: .onScreenText, range: DayRange(on: day), note: "화면에 적힌 날짜"))
+        }
+        return result
+    }
+
+    /// 날짜가 여럿이면 어느 것이 촬영일인지 알 수 없다.
+    private func only(_ days: Set<Day>) -> Day? { days.count == 1 ? days.first : nil }
 }
 
 public struct AnalysisEntry: Hashable, Codable, Sendable {
     /// 분석 방법이 바뀌면 올린다. 이전 방법으로 만든 결과는 다시 분석한다.
-    public static let currentMethod = 1
+    public static let currentMethod = 2
 
     public let assetID: AssetID
     public let version: AssetVersion
@@ -136,10 +172,13 @@ public actor AnalysisStore {
     }
 
     /// 정렬에 쓸 기록. 기기에서 읽은 근거에 사용자가 알려 준 내용을 더한다.
-    public func timingRecords(for order: [AssetID]) -> [TimingRecord] {
+    public func timingRecords(for order: [AssetID], today: Day, reference: ReferenceBook? = nil) -> [TimingRecord] {
         order.map { id in
             var record = userRecords[id] ?? TimingRecord(assetID: id)
-            record.evidence += analyses[id]?.result?.metadata.evidence ?? []
+            if let result = analyses[id]?.result {
+                record.evidence += result.evidence(today: today)
+                record.evidence += reference?.evidence(result.screenText) ?? []
+            }
             return record
         }
     }

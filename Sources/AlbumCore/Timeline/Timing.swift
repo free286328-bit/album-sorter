@@ -13,6 +13,8 @@ public struct Evidence: Hashable, Codable, Sendable {
         case visual
         /// 자막, 로고, 워터마크.
         case onScreenText
+        /// 파일 이름에 적힌 날짜. 촬영일이거나 게시일일 수 있어 추정에만 쓴다.
+        case fileName
         /// 게시된 날. 그날 이전에 촬영되었다는 뜻일 뿐이다.
         case posted
         /// 파일 생성일이나 저장일. 기록만 하고 판단에는 쓰지 않는다.

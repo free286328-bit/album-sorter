@@ -43,6 +43,27 @@ final class LocalAnalyzerTests: XCTestCase {
         XCTAssertEqual(groups.map(\.items), [[original, copy]])
     }
 
+    func testReadsWrittenDatesAndFileName() async throws {
+        let id = try await add(photo: card("2024.05.01 SAMPLE"), named: "230415_card.jpg")
+        let result = try await analyze([id])[id]!
+        XCTAssertEqual(result.fileName, "230415_card.jpg")
+        XCTAssertTrue(result.screenText.contains { $0.contains("2024.05.01") }, "읽은 글자: \(result.screenText)")
+        let evidence = result.evidence(today: Day(2030, 1, 1)!)
+        XCTAssertTrue(evidence.contains { $0.kind == .onScreenText && $0.range == DayRange(on: Day(2024, 5, 1)!) })
+        XCTAssertTrue(evidence.contains { $0.kind == .fileName && $0.range == DayRange(on: Day(2023, 4, 15)!) })
+    }
+
+    func testGroupsSimilarScenes() async throws {
+        let first = try await add(photo: jpeg(scene: 1, width: 1200, height: 900, date: nil, camera: nil))
+        let similar = try await add(photo: jpeg(scene: 1, width: 640, height: 480, date: nil, camera: nil, quality: 0.4))
+        let other = try await add(photo: card("OTHER"))
+        let results = try await analyze([first, similar, other])
+        let items = [first, similar, other].map { (id: $0, features: results[$0]!.features) }
+        XCTAssertTrue(items.allSatisfy { $0.features.count == 1 }, "장면 특징을 계산하지 못했다")
+        let groups = SceneGrouper.groups(items, maximumDistance: AnalysisModel.Grouping.normal.rawValue)
+        XCTAssertEqual(groups.map(\.items), [[first, similar], [other]])
+    }
+
     func testSecondRunAnalyzesNothing() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).jsonl")
         let id = try await add(photo: jpeg(scene: 5, width: 300, height: 300, date: nil, camera: nil))
@@ -67,8 +88,19 @@ final class LocalAnalyzerTests: XCTestCase {
         return results
     }
 
-    private func add(photo data: Data) async throws -> String {
-        try await add { $0.addResource(with: .photo, data: data, options: nil) }
+    private func add(photo data: Data, named name: String? = nil) async throws -> String {
+        let options = PHAssetResourceCreationOptions()
+        options.originalFilename = name
+        return try await add { $0.addResource(with: .photo, data: data, options: options) }
+    }
+
+    /// 밝은 바탕에 글자를 쓴 그림.
+    private func card(_ text: String) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).jpegData(withCompressionQuality: 0.9) { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+            (text as NSString).draw(at: CGPoint(x: 60, y: 250), withAttributes: [.font: UIFont.systemFont(ofSize: 64)])
+        }
     }
 
     private func add(video url: URL) async throws -> String {

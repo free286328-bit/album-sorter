@@ -223,7 +223,7 @@ actor FakeAnalyzer: AssetAnalyzer {
         _ = try await AnalysisQueue(store: store, analyzer: analyzer).run(assets(2, modified: 9))
 
         let reopened = try AnalysisStore(url: url)
-        let records = await reopened.timingRecords(for: ["asset-0", "asset-1"])
+        let records = await reopened.timingRecords(for: ["asset-0", "asset-1"], today: day("2026-01-01"))
         #expect(records[0].range == DayRange(on: day("2022-03-03")) && records[0].shoot == "S")
         #expect(records[1].range == DayRange(on: day("2024-05-01")))
         #expect(await reopened.precedences == [Precedence(earlier: "asset-0", later: "asset-1")])
