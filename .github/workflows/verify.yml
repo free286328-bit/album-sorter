@@ -19,8 +19,6 @@ jobs:
         os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    env:
-      BUNDLE: com.albumsorter.probe
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
@@ -40,21 +38,21 @@ jobs:
         run: >
           xcodebuild build-for-testing -project App/AlbumProbe.xcodeproj -scheme Probe
           -destination "id=$UDID" -derivedDataPath DerivedData
-      - name: Allow photo access in the simulator
-        run: |
-          xcrun simctl install "$UDID" DerivedData/Build/Products/Debug-iphonesimulator/Probe.app
-          xcrun simctl privacy "$UDID" grant photos "$BUNDLE"
-          sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db" \
-            "select service, client, auth_value from access where client = '$BUNDLE'"
+      - name: Allow photo access as a user would
+        run: >
+          xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
+          -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Results/Permission.xcresult
+          -parallel-testing-enabled NO -only-testing:ProbeUITests
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 180
       - name: Test against PhotoKit
         run: >
           xcodebuild test-without-building -project App/AlbumProbe.xcodeproj -scheme Probe
-          -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Probe.xcresult
-          -parallel-testing-enabled NO
+          -destination "id=$UDID" -derivedDataPath DerivedData -resultBundlePath Results/PhotoKit.xcresult
+          -parallel-testing-enabled NO -only-testing:ProbeTests
           -test-timeouts-enabled YES -default-test-execution-time-allowance 180
           -maximum-test-execution-time-allowance 300
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-result-${{ matrix.os }}
-          path: Probe.xcresult
+          path: Results

@@ -9,7 +9,9 @@ final class PhotoLibraryTests: XCTestCase {
 
     override func setUpWithError() throws {
         // 권한이 없으면 허용 창이 떠서 테스트가 멈추므로 바로 실패시킨다.
-        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized else {
+            print("PROBE photo authorization status:", status.rawValue)
             throw PhotoKitError.notAuthorized
         }
     }

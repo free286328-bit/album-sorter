@@ -36,11 +36,21 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  ProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ProbeUITests]
+    dependencies:
+      - target: Probe
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Probe:
     build:
       targets:
         Probe: all
         ProbeTests: [test]
+        ProbeUITests: [test]
     test:
-      targets: [ProbeTests]
+      targets: [ProbeUITests, ProbeTests]
