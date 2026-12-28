@@ -24,6 +24,35 @@ final class ReviewTests: XCTestCase {
         let dated = ["0":row("0",2021),"1":row("1",2022),"2":row("2",2023)]
         XCTAssertEqual(ReviewIndex(rows).groups(limit: 0.6, k: 3, records: dated).count, 3)
     }
+    func testSuggestedRangeNeedsDirectEvidenceAndFitsBound() {
+        let f = SceneFeature(whole: FeatureVector([1, 0])!, person: nil)
+        let graph = ReviewIndex([("a", [f]), ("b", [f])])
+        let hint = Evidence(kind: .posted, range: DayRange(on: Day(2020,1,1)!), note: "")
+        let b = TimingRecord(assetID: "b", evidence: [hint])
+        XCTAssertNil(graph.suggestions(["a":row("a",2022), "b":b])["b"])
+        XCTAssertEqual(graph.suggestions(["a":row("a",2019), "b":b])["b"], ["a"])
+        XCTAssertNil(b.trustedRange)
+        let weak = Evidence(kind: .fileName, range: DayRange(on: Day(2019,1,1)!), note: "")
+        XCTAssertTrue(graph.suggestions(["a":TimingRecord(assetID:"a", evidence:[weak]), "b":b]).isEmpty)
+    }
+
+    func testDistanceLanes() {
+        for n in [1,7,8,9,16,21,768] {
+            let a = [Float](repeating: 1, count: n)
+            let b = [Float](repeating: 0, count: n)
+            XCTAssertEqual(SceneGrouper.distance(a,b), Float(n).squareRoot(), accuracy: 0.0001)
+        }
+        XCTAssertNil(FeatureVector([1,.nan]))
+    }
+
+    func testSharedOpeningDoesNotMergeVideos() {
+        let a = SceneFeature(whole: FeatureVector([1,0])!, person: nil)
+        let b = SceneFeature(whole: FeatureVector([0,1])!, person: nil)
+        let c = SceneFeature(whole: FeatureVector([0,-1])!, person: nil)
+        let graph = ReviewIndex([("a",[a,b]), ("b",[a,c])])
+        XCTAssertEqual(graph.groups(limit: 0.60, k: 6, records: [:]).count, 2)
+    }
+
     func testLargePreviewPreservesMembers() {
         let order = (0..<5000).map { String($0) }
         let records = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, row($0.element, 2025 - $0.offset % 6)) })

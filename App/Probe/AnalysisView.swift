@@ -21,7 +21,7 @@ struct AnalysisView: View {
                     }
                     Button("멈추기") { model.stop() }
                 } else {
-                    Button("분석 시작") { model.start() }
+                    Button("분석 시작") { model.start() }.disabled(model.computing)
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -29,7 +29,7 @@ struct AnalysisView: View {
                     if !model.message.isEmpty { Text(model.message).foregroundStyle(.primary) }
                 }
             }
-            if let report = model.report, report.analyzed > 0 {
+            if !model.order.isEmpty {
                 if model.computing { ProgressView("비슷한 장면 찾는 중") }
                 NavigationLink {
                     OrderPreview(model: model)
@@ -37,8 +37,10 @@ struct AnalysisView: View {
                     Label("전체 순서 미리보기 · 복원", systemImage: "rectangle.stack")
                 }
                 .disabled(model.computing || model.progress != nil || model.order.isEmpty)
-                results(report)
-                groupSection
+                if let report = model.report, report.analyzed > 0 {
+                    results(report)
+                    groupSection.disabled(model.computing || model.progress != nil)
+                }
             }
         }
         .tint(.primary)
@@ -52,6 +54,7 @@ struct AnalysisView: View {
 
     private func results(_ report: AnalysisReport) -> some View {
         Section {
+            LabeledContent("정렬에 사용", value: "\(model.records.values.filter { $0.trustedRange != nil }.count) / \(report.total)")
             LabeledContent("확정", value: "\(report.confidences[.confirmed] ?? 0)")
             LabeledContent("높은 확신", value: "\(report.confidences[.high] ?? 0)")
             LabeledContent("추정", value: "\(report.confidences[.estimated] ?? 0)")
@@ -73,6 +76,14 @@ struct AnalysisView: View {
             }
             Button(model.reference.map { "활동 시기 자료 \($0.entries.count)개" } ?? "활동 시기 자료 불러오기") {
                 isImporting = true
+            }
+            if model.groups.contains(where: { $0.group.items.count > 1 }) {
+                NavigationLink("묶음 품질 점검 · 최대 30개") { PairCheck(model: model) }
+            }
+            if !model.suggestions.isEmpty {
+                NavigationLink("비슷한 자료에서 시기 찾기 · \(model.suggestions.count)개") {
+                    SuggestedReview(model: model)
+                }
             }
             Toggle("확인할 자료만", isOn: $pendingOnly)
             ForEach(model.groups.filter { !pendingOnly || $0.datedCount < $0.group.items.count }) { row in
@@ -104,6 +115,7 @@ struct GroupView: View {
     let items: [AssetID]
     @State private var excluded: Set<AssetID>
     @State private var query = ""
+    @State private var suggested: DayRange?
     @State private var confirmErase = false
     @State private var saving = false
 
@@ -130,13 +142,37 @@ struct GroupView: View {
     }
 
     private var range: DayRange? {
-        entry?.range ?? year.flatMap { DayRange(year: $0, month: month, day: day) }
+        suggested ?? entry?.range ?? year.flatMap { DayRange(year: $0, month: month, day: day) }
     }
 
     var body: some View {
         List {
             Section {
-                if let reference = model.reference {
+                if let suggested {
+                    Text("선택한 후보 · \(suggested.label)")
+                    Button("후보 선택 해제") { self.suggested = nil }
+                } else {
+                    if let id = items.first {
+                        if let asset = model.assets[id] { Thumbnail(asset: asset, side: 154) }
+                        ForEach(model.suggestions[id] ?? [], id: \.self) { neighbor in
+                            if let range = model.records[neighbor]?.trustedRange, let photo = model.assets[neighbor] {
+                                Button { suggested = range } label: {
+                                    HStack {
+                                        Thumbnail(asset: photo, side: 72)
+                                        VStack(alignment: .leading) {
+                                            Text("비슷한 자료의 시기").font(.caption)
+                                            Text(range.label)
+                                        }
+                                    }
+                                }.buttonStyle(.borderless)
+                            }
+                        }
+                        ForEach(model.records[id]?.evidence.filter { [.event, .onScreenText, .fileName].contains($0.kind) } ?? [], id: \.self) { clue in
+                            Text("\(clue.note) · \(clue.range.label) · 확인 필요").font(.footnote)
+                        }
+                    }
+                }
+                if suggested == nil, let reference = model.reference {
                     TextField("머리색 · 의상 · 장소 · 행사 검색", text: $query)
                     let matches = reference.entries.filter { option in
                         query.isEmpty || [option.name, option.hair, option.place, option.outfit].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(query)
@@ -153,12 +189,12 @@ struct GroupView: View {
                     }
                     .pickerStyle(.navigationLink)
                 }
-                if entryID == nil {
+                if entryID == nil && suggested == nil {
                     number("연도", $year, Array((2010...Calendar(identifier: .gregorian).component(.year, from: .now)).reversed()))
                     if year != nil { number("월", $month, Array(1...12)) }
                     if month != nil { number("일", $day, Array(1...31)) }
                 }
-                if let note = entry?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if suggested == nil, let note = entry?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
                 if let postedBy { LabeledContent("파일명 게시 상한 후보", value: "\(postedBy)") }
                 LabeledContent("정할 시기", value: range?.label ?? "모름")
                 if let bound = postedBy, let low = range?.earliest, low > bound {
@@ -168,7 +204,7 @@ struct GroupView: View {
                 Button("\(chosen.count)개에 적용") {
                     Task {
                         saving = true
-                        if await model.save(range, note: entry?.name ?? "직접 입력", for: chosen) { dismiss() }
+                        if await model.save(range, note: suggested != nil ? "비슷한 자료 대조 후 확인" : (entry?.name ?? "직접 입력"), for: chosen) { dismiss() }
                         saving = false
                     }
                 }
@@ -238,7 +274,7 @@ struct GroupView: View {
             } label: {
                 VStack(spacing: 2) {
                     Thumbnail(asset: asset, side: 104).opacity(isExcluded ? 0.25 : 1)
-                    if let hint = model.records[id]?.postingHint { Text("게시 ≤ \(hint)").font(.caption2) }
+                    if let hint = model.records[id]?.postingHint { Text("게시 ≤ \(hint.description)").font(.caption2) }
                     Text(model.records[id]?.range?.label ?? "모름").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -270,5 +306,28 @@ struct Thumbnail: View {
                 if let result { image = result }
             }
         }
+    }
+}
+
+struct SuggestedReview: View {
+    @ObservedObject var model: AnalysisModel
+    var body: some View {
+        List {
+            Section {
+                ForEach(model.order.filter { model.suggestions[$0] != nil }, id: \.self) { id in
+                    NavigationLink { GroupView(model: model, items: [id]) } label: {
+                        HStack {
+                            if let asset = model.assets[id] { Thumbnail(asset: asset, side: 72) }
+                            Image(systemName: "arrow.left.arrow.right")
+                            ForEach(model.suggestions[id] ?? [], id: \.self) { other in
+                                if let match = model.assets[other] { Thumbnail(asset: match, side: 52) }
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("왼쪽은 미확인 자료, 오른쪽은 시기를 아는 자료입니다. 의상과 배경을 확인한 뒤 선택하세요.")
+            }
+        }.navigationTitle("시기 후보")
     }
 }

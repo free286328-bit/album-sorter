@@ -17,7 +17,7 @@ Sideloadly는 Apple 공식 프로그램이 아니다. 여기 적힌 주소에서
 
 ## 3. 앱 파일 받기
 
-[AlbumProbe.ipa](https://github.com/free286328-bit/album-sorter/releases/download/probe-0.2.0/AlbumProbe.ipa)를 받는다. 로그인이나 압축 풀기는 필요 없다.
+[개발 브랜치 빌드](https://github.com/free286328-bit/album-sorter/actions/workflows/ipa.yml?query=branch%3Areview%2Flocal-timeline-v3)에서 성공한 최신 실행을 열고 Artifacts의 AlbumProbe-macos-26을 받아 압축을 푼다. GitHub 로그인이 필요하다. 기존 앱 삭제 없이 같은 계정과 번들 ID를 유지한다.
 
 ## 4. 아이폰에 넣기
 
@@ -47,4 +47,7 @@ Sideloadly는 Apple 공식 프로그램이 아니다. 여기 적힌 주소에서
 2. "활동 시기 자료 불러오기"로 활동 시기 파일을 고른다.
 3. 비슷한 장면의 묶음을 열어 아는 데까지 시기를 고른다.
 
-확인이 끝나면 앱과 Sideloadly를 지우고, 테스트 앨범의 번호 그림을 삭제해도 된다.
+4. 묶음 품질 점검에서 최대 15쌍을 대조한다. 그룹을 열면 대표 한 장만 선택된다. 같은 시기임을 눈으로 확인한 자료만 선택해 시기를 저장한다.
+5. 확인된 사진이 있으면 비슷한 자료에서 시기 찾기에서 대조한다. 모르면 건너뛴다.
+6. 전체 순서 미리보기에서 변경 위치를 검토한다. 먼저 별도 테스트 앨범으로 적용과 복원을 시험한다. 실제 변경은 현재 순서 백업 후 승인하기와 승인하고 적용을 모두 눌러야 실행된다.
+7. 복원은 같은 화면 작업 메뉴에서 백업 날짜를 선택해 다시 승인한다. 앱을 삭제하면 내부 기록과 백업이 사라질 수 있다.

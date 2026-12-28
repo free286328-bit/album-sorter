@@ -26,7 +26,7 @@ final class ProbeModel: ObservableObject {
         } catch {
             fatalError("백업 폴더를 만들 수 없습니다: \(error)")
         }
-        service = ReorderService(library: library, store: store, isWritable: TestAlbum.isWritable)
+        service = ReorderService(library: library, store: store, isWritable: { TestAlbum.isWritable($0) })
     }
 
     var canWrite: Bool {
@@ -45,6 +45,12 @@ final class ProbeModel: ObservableObject {
             case .completed: return "지난번 작업은 정상적으로 끝나 있었습니다."
             case .notApplied: return "지난번 작업은 적용되지 않았고 순서는 그대로입니다."
             case .diverged(let id):
+                let snapshot = try self.store.snapshot(id: id)
+                let state = try await self.library.state(albumID: snapshot.albumID)
+                if !TestAlbum.isWritable(state) {
+                    try await self.load(snapshot.albumID)
+                    return "이 앨범의 작업이 중단됐습니다. 촬영 시기 알아보기 → 전체 순서 미리보기에서 복원하세요."
+                }
                 self.divergedSnapshot = id
                 return "지난번 작업이 중간에 끊겼습니다. 이전 순서로 복원할 수 있습니다."
             }

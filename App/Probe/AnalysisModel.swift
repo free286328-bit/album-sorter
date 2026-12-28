@@ -43,11 +43,13 @@ final class AnalysisModel: ObservableObject {
     @Published private(set) var order: [AssetID] = []
     @Published private(set) var proposed: [AssetID] = []
     @Published private(set) var computing = false
+    @Published private(set) var suggestions: [AssetID: [AssetID]] = [:]
     private var index: ReviewIndex?
     private var versions: [AssetID: AssetVersion] = [:]
     private var indexedVersions: [AssetID: AssetVersion] = [:]
     private var worker: Task<ReviewResult, Never>?
     private struct ReviewResult: Sendable {
+        let suggestions: [AssetID: [AssetID]]
         let index: ReviewIndex
         let versions: [AssetID: AssetVersion]
         let groups: [SceneGroup]
@@ -182,7 +184,7 @@ final class AnalysisModel: ObservableObject {
             let duplicates = DuplicateFinder.groups(done.map { ($0.id, $0.result.fingerprint) })
             let report = AnalysisReport(order: order, entries: entries, records: records, groups: groups,
                                         duplicates: duplicates, sortedDistances: graph.sample)
-            return ReviewResult(index: graph, versions: currentVersions, groups: groups, records: byID,
+            return ReviewResult(suggestions: graph.suggestions(byID), index: graph, versions: currentVersions, groups: groups, records: byID,
                                 report: report, proposed: ReviewOrder.preview(order, records: byID))
         }
         worker = work
@@ -190,6 +192,7 @@ final class AnalysisModel: ObservableObject {
         guard current == refreshCount else { return }
         computing = false
         worker = nil
+        suggestions = result.suggestions
         index = result.index
         indexedVersions = result.versions
         records = result.records

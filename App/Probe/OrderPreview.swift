@@ -84,6 +84,8 @@ struct OrderPreview: View {
 
     private func commit() async {
         guard !busy, ready, let prepared else { return }
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         busy = true
         defer { busy = false }
         do {

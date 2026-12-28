@@ -96,16 +96,28 @@ public enum SceneGrouper {
 
     static func distance(_ a: [Float], _ b: [Float]) -> Float {
         guard !a.isEmpty, a.count == b.count else { return .infinity }
-        var sum: Float = 0
-        a.withUnsafeBufferPointer { a in
-            b.withUnsafeBufferPointer { b in
-                for index in a.indices {
-                    let difference = a[index] - b[index]
-                    sum += difference * difference
+        return a.withUnsafeBufferPointer { lhs in
+            b.withUnsafeBufferPointer { rhs in
+                var sum = SIMD8<Float>(repeating: 0)
+                var i = 0
+                let x = UnsafeRawPointer(lhs.baseAddress!)
+                let y = UnsafeRawPointer(rhs.baseAddress!)
+                while i + 8 <= lhs.count {
+                    let offset = i * MemoryLayout<Float>.stride
+                    let delta = x.loadUnaligned(fromByteOffset: offset, as: SIMD8<Float>.self)
+                        - y.loadUnaligned(fromByteOffset: offset, as: SIMD8<Float>.self)
+                    sum += delta * delta
+                    i += 8
                 }
+                var total = sum.sum()
+                while i < lhs.count {
+                    let d = lhs[i] - rhs[i]
+                    total += d * d
+                    i += 1
+                }
+                return total.squareRoot()
             }
         }
-        return sum.squareRoot()
     }
 }
 

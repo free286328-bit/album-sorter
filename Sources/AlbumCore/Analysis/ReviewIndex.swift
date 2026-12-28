@@ -65,6 +65,23 @@ public struct ReviewIndex: Sendable {
         return 0.65 * first + 0.35 * next
     }
 
+    /// Direct neighbors only. Never use guessed dates as seeds.
+    public func suggestions(_ records: [AssetID: TimingRecord]) -> [AssetID: [AssetID]] {
+        var result: [AssetID: [AssetID]] = [:]
+        for i in ids.indices where records[ids[i]]?.trustedRange == nil {
+            let upper = records[ids[i]]?.postingHint
+            let matches = neighbors[i].compactMap { link -> AssetID? in
+                guard link.score <= 0.70, neighbors[link.id].contains(where: { $0.id == i }),
+                      let r = records[ids[link.id]]?.trustedRange,
+                      let start = r.earliest else { return nil }
+                if let upper, start > upper { return nil }
+                return ids[link.id]
+            }
+            if !matches.isEmpty { result[ids[i]] = Array(matches.prefix(3)) }
+        }
+        return result
+    }
+
     public func groups(limit: Float, k: Int, records: [AssetID: TimingRecord]) -> [SceneGroup] {
         let links = neighbors.map { row in
             Dictionary(uniqueKeysWithValues: row.prefix(max(0,k)).filter { $0.score <= limit }.map { ($0.id, $0.score) })
