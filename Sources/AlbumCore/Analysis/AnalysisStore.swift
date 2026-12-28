@@ -92,6 +92,7 @@ public actor AnalysisStore {
     private enum Line: Codable {
         case analysis(AnalysisEntry)
         case user(TimingRecord)
+        case review([TimingRecord])
         case precedence(Precedence)
     }
 
@@ -132,6 +133,7 @@ public actor AnalysisStore {
             lineCount += 1
             switch try? decoder.decode(Line.self, from: Data(line)) {
             case .analysis(let entry): analyses[entry.assetID] = entry
+            case .review(let records): for record in records { userRecords[record.assetID] = record }
             case .user(let record): userRecords[record.assetID] = record
             case .precedence(let value): precedences.append(value)
             case nil: damagedLines += 1
@@ -150,6 +152,12 @@ public actor AnalysisStore {
         try append(.analysis(entry))
         analyses[entry.assetID] = entry
         try compactIfNeeded()
+    }
+
+    public func saveReview(_ records: [TimingRecord]) throws {
+        guard !records.isEmpty else { return }
+        try append(.review(records))
+        for row in records { userRecords[row.assetID] = row }
     }
 
     public func save(user record: TimingRecord) throws {

@@ -5,22 +5,12 @@ import SwiftUI
 /// 앨범 하나의 촬영 시기를 알아본다. 앨범을 바꾸는 기능은 없다.
 @MainActor
 final class AnalysisModel: ObservableObject {
-    /// 앨범의 모든 쌍 중 비슷하다고 볼 비율.
     enum Grouping: Double, CaseIterable, Identifiable {
-        case strict = 0.005
-        case normal = 0.015
-        case loose = 0.04
-
-        /// 공개 예시로 잰 값이다. 같은 영상의 장면끼리는 절반이 0.55 아래, 다른 영상과 사진은 95%가 0.9 위였다.
-        var ceiling: Float {
-            switch self {
-            case .strict: 0.45
-            case .normal: 0.6
-            case .loose: 0.75
-            }
-        }
-
+        case strict = 0.52
+        case normal = 0.60
+        case loose = 0.67
         var id: Double { rawValue }
+        var k: Int { self == .strict ? 3 : self == .normal ? 6 : 10 }
         var title: String {
             switch self {
             case .strict: "엄격하게"
@@ -49,8 +39,22 @@ final class AnalysisModel: ObservableObject {
         didSet { Task { await refresh() } }
     }
 
-    private let albumID: String
-    private var order: [AssetID] = []
+    let albumID: String
+    @Published private(set) var order: [AssetID] = []
+    @Published private(set) var proposed: [AssetID] = []
+    @Published private(set) var computing = false
+    private var index: ReviewIndex?
+    private var versions: [AssetID: AssetVersion] = [:]
+    private var indexedVersions: [AssetID: AssetVersion] = [:]
+    private var worker: Task<ReviewResult, Never>?
+    private struct ReviewResult: Sendable {
+        let index: ReviewIndex
+        let versions: [AssetID: AssetVersion]
+        let groups: [SceneGroup]
+        let records: [AssetID: TimingRecord]
+        let report: AnalysisReport
+        let proposed: [AssetID]
+    }
     private var store: AnalysisStore?
     private var task: Task<Void, Never>?
     private var refreshCount = 0
@@ -128,23 +132,25 @@ final class AnalysisModel: ObservableObject {
     }
 
     /// 사용자가 알려 준 시기를 저장한다. nil이면 알려 준 시기를 지운다.
-    func save(_ range: DayRange?, note: String, for items: [AssetID]) async {
-        guard let store else { return }
+    func save(_ range: DayRange?, note: String, for items: [AssetID]) async -> Bool {
+        guard let store, progress == nil, !computing else { return false }
+        message = ""
         do {
-            let shoot = range?.isSingleDay == true && items.count > 1 ? UUID().uuidString : nil
-            for id in items {
+            try await store.saveReview(items.map { id in
                 let evidence = range.map { [Evidence(kind: .user, range: $0, note: note)] } ?? []
-                try await store.save(user: TimingRecord(assetID: id, evidence: evidence, shoot: shoot))
-            }
-            message = ""
+                return TimingRecord(assetID: id, evidence: evidence)
+            })
         } catch {
             message = "저장하지 못했습니다: \(error)"
+            return false
         }
         await refresh()
+        return true
     }
 
     private func reload() throws {
         let current = try PhotoKitLibrary().assets(albumID: albumID)
+        versions = Dictionary(uniqueKeysWithValues: current.map { ($0.localIdentifier, LocalAnalyzer.assetToAnalyze($0).version) })
         order = current.map(\.localIdentifier)
         assets = Dictionary(current.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { $1 })
     }
@@ -153,32 +159,51 @@ final class AnalysisModel: ObservableObject {
         guard let store else { return }
         refreshCount += 1
         let current = refreshCount
-        let (order, reference, grouping) = (order, reference, grouping)
-        let result = await Task.detached(priority: .userInitiated) {
-            let entries = await store.analyses
+        computing = true
+        worker?.cancel()
+        let (order, reference, grouping, versions) = (order, reference, grouping, versions)
+        let previous = index
+        let cached = indexedVersions
+        let work = Task.detached(priority: .userInitiated) { () -> ReviewResult in
+            let entries = await store.analyses.filter {
+                $0.value.method == AnalysisEntry.currentMethod && versions[$0.key] == $0.value.version
+            }
             let done = order.compactMap { id in entries[id]?.result.map { (id: id, result: $0) } }
-            let distances = SceneGrouper.sortedDistances(done.map(\.result.features))
-            let groups = SceneGrouper.groups(
-                done.map { ($0.id, $0.result.features) },
-                maximumDistance: SceneGrouper.limit(distances, fraction: grouping.rawValue, ceiling: grouping.ceiling)
-            )
+            let currentVersions = entries.filter { $0.value.result != nil }.mapValues(\.version)
+            let graph: ReviewIndex
+            if let previous, currentVersions == cached { graph = previous }
+            else { graph = ReviewIndex(done.map { ($0.id, $0.result.features) }) }
+            let raw = await store.timingRecords(for: order, today: .today, reference: reference)
+            let records = raw.map { row in
+                entries[row.assetID]?.result == nil ? TimingRecord(assetID: row.assetID) : row
+            }
+            let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.assetID, $0) })
+            let groups = graph.groups(limit: Float(grouping.rawValue), k: grouping.k, records: byID)
             let duplicates = DuplicateFinder.groups(done.map { ($0.id, $0.result.fingerprint) })
-            let records = GroupDating.spread(
-                await store.timingRecords(for: order, today: .today, reference: reference), groups: groups
-            )
-            let report = AnalysisReport(
-                order: order, entries: entries, records: records, groups: groups, duplicates: duplicates,
-                sortedDistances: distances
-            )
-            return (groups, records, report)
-        }.value
-        // 기다리는 동안 다시 계산하기 시작했으면 옛 결과는 버린다.
+            let report = AnalysisReport(order: order, entries: entries, records: records, groups: groups,
+                                        duplicates: duplicates, sortedDistances: graph.sample)
+            return ReviewResult(index: graph, versions: currentVersions, groups: groups, records: byID,
+                                report: report, proposed: ReviewOrder.preview(order, records: byID))
+        }
+        worker = work
+        let result = await work.value
         guard current == refreshCount else { return }
-        records = Dictionary(result.1.map { ($0.assetID, $0) }, uniquingKeysWith: { $1 })
-        report = result.2
-        groups = result.0.map { group in
-            GroupRow(group: group, datedCount: group.items.filter { records[$0]?.confidence != .onHold }.count)
-        }.sorted { $0.group.items.count > $1.group.items.count }
+        computing = false
+        worker = nil
+        index = result.index
+        indexedVersions = result.versions
+        records = result.records
+        report = result.report
+        proposed = result.proposed
+        groups = result.groups.map { group in
+            GroupRow(group: group, datedCount: group.items.filter { records[$0]?.trustedRange != nil }.count)
+        }.sorted {
+            let a = $0.group.items.count - $0.datedCount
+            let b = $1.group.items.count - $1.datedCount
+            if a != b { return a > b }
+            if $0.datedCount != $1.datedCount { return $0.datedCount > $1.datedCount }
+            return $0.id < $1.id
+        }
     }
 }
 

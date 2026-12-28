@@ -43,6 +43,15 @@ struct PhotoKitLibrary: AlbumLibrary {
         guard requested else { throw PhotoKitError.changeRequestUnavailable }
     }
 
+    func isComplete(albumID: String, expected: [AssetID]) throws -> Bool {
+        let album = try fetchAlbum(albumID)
+        let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.includeAllBurstAssets = true
+        return album.assetCollectionType == .album && album.assetCollectionSubtype == .albumRegular
+            && identifiers(PHAsset.fetchAssets(in: album, options: options)) == expected
+    }
+
     func albums() -> [PHAssetCollection] {
         let result = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
         return result.objects(at: IndexSet(integersIn: 0..<result.count))

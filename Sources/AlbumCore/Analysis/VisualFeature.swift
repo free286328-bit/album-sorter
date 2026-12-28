@@ -6,7 +6,7 @@ public struct FeatureVector: Hashable, Codable, Sendable {
     let bytes: Data
 
     public init?(_ values: [Float]) {
-        guard let largest = values.map(abs).max(), largest > 0, largest.isFinite else { return nil }
+        guard values.allSatisfy(\.isFinite), let largest = values.map(abs).max(), largest > 0, largest.isFinite else { return nil }
         bytes = Data(values.map { UInt8(bitPattern: Int8(($0 / largest * 127).rounded())) })
     }
 
@@ -94,8 +94,8 @@ public enum SceneGrouper {
         return nearest
     }
 
-    private static func distance(_ a: [Float], _ b: [Float]) -> Float {
-        guard a.count == b.count else { return .infinity }
+    static func distance(_ a: [Float], _ b: [Float]) -> Float {
+        guard !a.isEmpty, a.count == b.count else { return .infinity }
         var sum: Float = 0
         a.withUnsafeBufferPointer { a in
             b.withUnsafeBufferPointer { b in

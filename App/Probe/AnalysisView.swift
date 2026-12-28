@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct AnalysisView: View {
     @ObservedObject private var model: AnalysisModel
+    @State private var pendingOnly = false
     @State private var isImporting = false
 
     init(albumID: String, title: String) {
@@ -24,11 +25,18 @@ struct AnalysisView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("앨범과 사진을 읽기만 합니다. 사진을 밖으로 보내지 않습니다. 원본을 iCloud에서 내려받을 수 있으니 Wi-Fi와 충전기를 연결하고 이 화면을 켜 두세요.")
+                    Text("분석은 읽기 전용입니다. 사진을 밖으로 보내지 않습니다. 원본을 iCloud에서 내려받을 수 있으니 Wi-Fi와 충전기를 연결하고 이 화면을 켜 두세요.")
                     if !model.message.isEmpty { Text(model.message).foregroundStyle(.primary) }
                 }
             }
             if let report = model.report, report.analyzed > 0 {
+                if model.computing { ProgressView("비슷한 장면 찾는 중") }
+                NavigationLink {
+                    OrderPreview(model: model)
+                } label: {
+                    Label("전체 순서 미리보기 · 복원", systemImage: "rectangle.stack")
+                }
+                .disabled(model.computing || model.progress != nil || model.order.isEmpty)
                 results(report)
                 groupSection
             }
@@ -66,7 +74,8 @@ struct AnalysisView: View {
             Button(model.reference.map { "활동 시기 자료 \($0.entries.count)개" } ?? "활동 시기 자료 불러오기") {
                 isImporting = true
             }
-            ForEach(model.groups) { row in
+            Toggle("확인할 자료만", isOn: $pendingOnly)
+            ForEach(model.groups.filter { !pendingOnly || $0.datedCount < $0.group.items.count }) { row in
                 NavigationLink {
                     GroupView(model: model, items: row.group.items)
                 } label: {
@@ -76,7 +85,7 @@ struct AnalysisView: View {
                                 if let asset = model.assets[id] { Thumbnail(asset: asset, side: 64) }
                             }
                         }
-                        Text("\(row.group.items.count)개 중 \(row.datedCount)개의 시기를 앎")
+                        Text("\(row.group.items.count)개 중 \(row.datedCount)개 정렬 가능")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -84,7 +93,7 @@ struct AnalysisView: View {
         } header: {
             Text("비슷한 장면끼리")
         } footer: {
-            Text("같은 날 찍었을 가능성이 있는 묶음입니다. 시기를 알면 한 번에 정할 수 있습니다.")
+            Text("첫 사진이 대표입니다. 나머지는 비슷한 후보이며 확인 전에는 시기가 전달되지 않습니다.")
         }
     }
 }
@@ -93,7 +102,16 @@ struct AnalysisView: View {
 struct GroupView: View {
     @ObservedObject var model: AnalysisModel
     let items: [AssetID]
-    @State private var excluded: Set<AssetID> = []
+    @State private var excluded: Set<AssetID>
+    @State private var query = ""
+    @State private var confirmErase = false
+    @State private var saving = false
+
+    init(model: AnalysisModel, items: [AssetID]) {
+        self.model = model
+        self.items = items
+        _excluded = State(initialValue: Set(items.dropFirst()))
+    }
     @State private var entryID: String?
     @State private var year: Int?
     @State private var month: Int?
@@ -119,10 +137,19 @@ struct GroupView: View {
         List {
             Section {
                 if let reference = model.reference {
+                    TextField("머리색 · 의상 · 장소 · 행사 검색", text: $query)
+                    let matches = reference.entries.filter { option in
+                        query.isEmpty || [option.name, option.hair, option.place, option.outfit].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(query)
+                    }.sorted { a, b in
+                        let fitsA = postedBy.map { a.range.earliest! <= $0 } ?? true
+                        let fitsB = postedBy.map { b.range.earliest! <= $0 } ?? true
+                        if fitsA != fitsB { return fitsA }
+                        return a.start > b.start
+                    }
                     Picker("활동 시기", selection: $entryID) {
                         Text("고르지 않음").tag(String?.none)
-                        choices("머리 모양", reference.entries(startingBy: postedBy).filter(\.isPeriod))
-                        choices("공연과 행사", reference.entries(startingBy: postedBy).filter { !$0.isPeriod })
+                        choices("머리 모양", matches.filter(\.isPeriod))
+                        choices("공연과 행사", matches.filter { !$0.isPeriod })
                     }
                     .pickerStyle(.navigationLink)
                 }
@@ -132,17 +159,28 @@ struct GroupView: View {
                     if month != nil { number("일", $day, Array(1...31)) }
                 }
                 if let note = entry?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                if let postedBy { LabeledContent("트위터에 올라온 날", value: "\(postedBy)") }
+                if let postedBy { LabeledContent("파일명 게시 상한 후보", value: "\(postedBy)") }
                 LabeledContent("정할 시기", value: range?.label ?? "모름")
+                if let bound = postedBy, let low = range?.earliest, low > bound {
+                    Text("게시 시점과 충돌합니다. 해당 자료는 정렬에서 보류됩니다.").foregroundStyle(.orange)
+                }
+                if !model.message.isEmpty { Text(model.message).font(.caption) }
                 Button("\(chosen.count)개에 적용") {
                     Task {
-                        await model.save(range, note: entry?.name ?? "직접 입력", for: chosen)
-                        dismiss()
+                        saving = true
+                        if await model.save(range, note: entry?.name ?? "직접 입력", for: chosen) { dismiss() }
+                        saving = false
                     }
                 }
                 .disabled(range == nil || chosen.isEmpty)
                 Button("직접 정한 시기 지우기") {
-                    Task { await model.save(nil, note: "", for: chosen) }
+                    confirmErase = true
+                }
+                .disabled(chosen.isEmpty)
+                .confirmationDialog("선택한 자료의 직접 입력을 지울까요?", isPresented: $confirmErase) {
+                    Button("입력 지우기", role: .destructive) {
+                        Task { if await model.save(nil, note: "", for: chosen) { dismiss() } }
+                    }
                 }
                 .disabled(chosen.isEmpty)
             } header: {
@@ -151,17 +189,23 @@ struct GroupView: View {
                 Text("아는 데까지만 고르세요. 앨범 순서는 바뀌지 않습니다.")
             }
             Section {
+                if items.count > 1 {
+                    Button("모두 확인하고 선택") { excluded.removeAll() }
+                    Button("대표만 선택") { excluded = Set(items.dropFirst()) }
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 3)], spacing: 3) {
                     ForEach(items, id: \.self) { id in cell(id) }
                 }
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Text("다른 때 찍은 것은 눌러서 빼 주세요.")
+                Text("처음에는 대표 한 장만 선택됩니다. 같은 시기로 확인한 사진을 눌러 추가하세요.")
             }
         }
         .tint(.primary)
+        .disabled(saving || model.computing || model.progress != nil)
         .navigationTitle("\(items.count)개")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: query) { entryID = nil }
         .onChange(of: year) { if year == nil { month = nil } }
         .onChange(of: month) { if month == nil { day = nil } }
     }
@@ -194,6 +238,7 @@ struct GroupView: View {
             } label: {
                 VStack(spacing: 2) {
                     Thumbnail(asset: asset, side: 104).opacity(isExcluded ? 0.25 : 1)
+                    if let hint = model.records[id]?.postingHint { Text("게시 ≤ \(hint)").font(.caption2) }
                     Text(model.records[id]?.range?.label ?? "모름").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -217,7 +262,7 @@ struct Thumbnail: View {
         .clipped()
         .task(id: asset.localIdentifier) {
             let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = false
+            options.isNetworkAccessAllowed = true
             let pixels = side * 3
             PHImageManager.default().requestImage(
                 for: asset, targetSize: CGSize(width: pixels, height: pixels), contentMode: .aspectFill, options: options
