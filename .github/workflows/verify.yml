@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-26]
+        os: ${{ fromJSON(github.ref == 'refs/heads/review/local-timeline-v3' && '["macos-26-intel"]' || '["xcode-27","macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:

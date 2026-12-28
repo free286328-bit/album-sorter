@@ -17,7 +17,7 @@ Sideloadly는 Apple 공식 프로그램이 아니다. 여기 적힌 주소에서
 
 ## 3. 앱 파일 받기
 
-[개발 브랜치 빌드](https://github.com/free286328-bit/album-sorter/actions/workflows/ipa.yml?query=branch%3Areview%2Flocal-timeline-v3)에서 성공한 최신 실행을 열고 Artifacts의 AlbumProbe-macos-26을 받아 압축을 푼다. GitHub 로그인이 필요하다. 기존 앱 삭제 없이 같은 계정과 번들 ID를 유지한다.
+[개발 브랜치 빌드](https://github.com/free286328-bit/album-sorter/actions/workflows/ipa.yml?query=branch%3Areview%2Flocal-timeline-v3)에서 성공한 최신 실행을 열고 Artifacts의 AlbumProbe-macos-26 또는 AlbumProbe-macos-26-intel을 받아 압축을 푼다. GitHub 로그인이 필요하다. 기존 앱 삭제 없이 같은 계정과 번들 ID를 유지한다.
 
 ## 4. 아이폰에 넣기
 
