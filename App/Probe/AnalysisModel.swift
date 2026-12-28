@@ -85,7 +85,11 @@ final class AnalysisModel: ObservableObject {
             store = try Self.sharedStore.get()
             try reload()
         } catch {
+            order = []
+            assets = [:]
+            report = nil
             message = "기록을 열지 못했습니다: \(error)"
+            return
         }
         if let data = try? Data(contentsOf: Self.referenceFile) { reference = try? ReferenceBook(data) }
         await refresh()

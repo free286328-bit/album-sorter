@@ -54,7 +54,8 @@ struct AnalysisView: View {
 
     private func results(_ report: AnalysisReport) -> some View {
         Section {
-            LabeledContent("정렬에 사용", value: "\(model.records.values.filter { $0.trustedRange != nil }.count) / \(report.total)")
+            Text("정렬에 사용 · \(model.records.values.filter { $0.trustedRange != nil }.count) / \(report.total)")
+                .accessibilityIdentifier("trusted-count")
             LabeledContent("확정", value: "\(report.confidences[.confirmed] ?? 0)")
             LabeledContent("높은 확신", value: "\(report.confidences[.high] ?? 0)")
             LabeledContent("추정", value: "\(report.confidences[.estimated] ?? 0)")
@@ -288,23 +289,39 @@ struct Thumbnail: View {
     let asset: PHAsset
     var side: CGFloat = 72
     @State private var image: UIImage?
+    @State private var requestedID: String?
+    @State private var request: PHImageRequestID?
 
     var body: some View {
         ZStack {
             Color(.secondarySystemFill)
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
+            if requestedID == asset.localIdentifier, let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else { Image(systemName: "photo").foregroundStyle(.secondary) }
         }
         .frame(width: side, height: side)
         .clipped()
         .task(id: asset.localIdentifier) {
+            if let request { PHImageManager.default().cancelImageRequest(request) }
+            let id = asset.localIdentifier
+            requestedID = id
+            image = nil
             let options = PHImageRequestOptions()
             options.isNetworkAccessAllowed = true
             let pixels = side * 3
-            PHImageManager.default().requestImage(
-                for: asset, targetSize: CGSize(width: pixels, height: pixels), contentMode: .aspectFill, options: options
+            request = PHImageManager.default().requestImage(
+                for: asset, targetSize: CGSize(width: pixels, height: pixels), contentMode: .aspectFit, options: options
             ) { result, _ in
-                if let result { image = result }
+                if let result {
+                    Task { @MainActor in if requestedID == id { image = result } }
+                }
             }
+        }
+        .onDisappear {
+            if let request { PHImageManager.default().cancelImageRequest(request) }
+            requestedID = nil
+            request = nil
+            image = nil
         }
     }
 }

@@ -1,6 +1,6 @@
 # 테스트 결과
 
-0.3.0 · 첫 개발 빌드 b923695에서 Linux Swift Testing 80개와 XCTest 3개가 통과했고 macOS 26에서 기기용 Release 빌드가 성공했다. 이후 추가 시험은 해당 커밋의 Actions에서 확인한다. 실제 기기 대규모 적용과 시기 정확도는 검증하지 않았다.
+0.3.0 · 첫 개발 빌드 b923695에서 Linux Swift Testing 80개와 XCTest 3개가 통과했고 macOS 26에서 기기용 Release 빌드가 성공했다. be41f9a에서 Linux 80개 및 XCTest 6개 통과, Release 빌드 성공. 후속 화면 변경은 해당 커밋 Actions에서 확인한다. 실제 기기 대규모 적용과 시기 정확도는 검증하지 않았다.
 
 ## 2026-12-27
 

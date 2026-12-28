@@ -4,13 +4,13 @@
 
 ## 지금 상태
 
-순서 변경은 실제 아이폰의 테스트 앨범에서 확인했다. 지금 앱은 촬영 시기를 알아보는 데까지 하며, 실제 앨범의 순서는 아직 바꾸지 않는다. 앱은 [docs/INSTALL.md](docs/INSTALL.md)를 따라 설치한다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
+순서 변경은 실제 아이폰의 테스트 앨범에서 확인했다. 0.3.0에서는 실제 앨범도 순서 미리보기와 백업 확인, 별도 승인을 거쳐 변경할 수 있도록 구현했다. 큰 실제 앨범 적용은 검증 전이다. 앱은 [docs/INSTALL.md](docs/INSTALL.md)를 따라 설치한다. 진행 상황은 [docs/HANDOVER.md](docs/HANDOVER.md), 확인한 것과 못 한 것은 [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)에 있다.
 
 ## 구성
 
 - `Sources/AlbumCore`: 순서 계산, 백업, 적용, 복원
 - `Sources/AlbumCore/Timeline`: 촬영 시기 판단과 새 자료의 자리 제안
-- `App/Probe`: 아이폰 앱. 순서는 테스트 앨범에서만 바꾸고 실제 앨범은 읽기만 한다
+- `App/Probe`: 아이폰 앱. 점검 버튼은 테스트 앨범 전용이며 일반 앨범 적용과 복원은 미리보기에서만 진행한다
 - `App/ProbeTests`: 시뮬레이터의 PhotoKit으로 실행하는 테스트
 
 ## 테스트 실행
