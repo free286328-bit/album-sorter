@@ -150,3 +150,69 @@ public enum ReviewOrder {
         return result
     }
 }
+
+
+public struct SceneDraft: Identifiable, Sendable {
+    public let id: AssetID
+    public let items: [AssetID]
+    public let period: DayRange?
+    public let posted: Day?
+    public let candidates: [ReferenceBook.Entry]
+    public let verified: Bool
+}
+
+public extension ReviewIndex {
+    /// Read-only review cards. Never persist a neighbor's clue or treat upload time as capture.
+    func draft(order: [AssetID], records: [AssetID: TimingRecord], book: ReferenceBook?,
+               limit: Float) -> [SceneDraft] {
+        let positions = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        func clue(_ id: AssetID) -> DayRange? {
+            guard let row = records[id] else { return nil }
+            if let trusted = row.trustedRange { return trusted }
+            guard !row.hasConflict, !row.evidence.contains(where: { $0.kind == .user || $0.kind == .originalCapture }) else { return nil }
+            let hints = row.evidence.filter { [.event, .fileName, .onScreenText].contains($0.kind) }
+            guard let initial = hints.first?.range else { return nil }
+            let joined = hints.dropFirst().reduce(Optional(initial)) { $0?.intersection($1.range) }
+            guard let joined, joined.isBounded else { return nil }
+            if let cap = row.postingHint, joined.low > cap.number { return nil }
+            return joined
+        }
+        let ranges = Dictionary(uniqueKeysWithValues: order.compactMap { id in clue(id).map { (id, $0) } })
+        func lane(_ id: AssetID) -> Int {
+            ranges[id] != nil ? 0 : records[id]?.postingHint != nil ? 1 : 2
+        }
+        func key(_ id: AssetID) -> Int {
+            ranges[id]?.low ?? records[id]?.postingHint?.number ?? Int.max
+        }
+        let sorted = order.sorted { (lane($0), key($0)) < (lane($1), key($1)) }
+        var unused = Set(order)
+        var cards: [SceneDraft] = []
+        for id in sorted where unused.remove(id) != nil {
+            let period = ranges[id]
+            let posted = records[id]?.postingHint
+            var items = [id]
+            if let i = positions[id], records[id]?.hasConflict != true {
+                for link in neighbors[i] where link.score <= limit {
+                    let other = ids[link.id]
+                    guard unused.contains(other), ranges[other] == nil,
+                          records[other]?.hasConflict != true,
+                          records[other]?.postingHint == nil || (period != nil && (period?.low ?? Int.max) <= (records[other]?.postingHint?.number ?? Int.max)),
+                          neighbors[link.id].contains(where: { $0.id == i }) else { continue }
+                    items.append(other)
+                    unused.remove(other)
+                }
+            }
+            var matches: [ReferenceBook.Entry] = []
+            if let period, let book {
+                matches = book.entries(startingBy: posted).filter {
+                    $0.range.intersection(period) != nil
+                }.sorted {
+                    ($0.range.high - $0.range.low, $0.id) < ($1.range.high - $1.range.low, $1.id)
+                }
+            }
+            cards.append(SceneDraft(id: id, items: items, period: period, posted: posted,
+                                    candidates: Array(matches.prefix(3)), verified: records[id]?.trustedRange != nil))
+        }
+        return cards
+    }
+}

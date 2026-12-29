@@ -61,3 +61,24 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(ReviewOrder.preview(result, records: records), result)
     }
 }
+
+
+extension ReviewTests {
+    func testDraftDoesNotPromotePostingOrFileDates() {
+        let photo = SceneFeature(whole: FeatureVector([1,0])!, person: nil)
+        let graph = ReviewIndex([("post",[photo]), ("hint",[photo]), ("similar",[photo])])
+        let old = DayRange(on: Day(2020,1,1)!)
+        let recent = DayRange(on: Day(2022,1,1)!)
+        let records = [
+            "post": TimingRecord(assetID: "post", evidence: [Evidence(kind: .posted, range: old, note: "")]),
+            "hint": TimingRecord(assetID: "hint", evidence: [Evidence(kind: .fileName, range: recent, note: "")])
+        ]
+        let order = ["post", "missing", "similar", "hint"]
+        let draft = graph.draft(order: order, records: records, book: nil, limit: 0.6)
+        XCTAssertEqual(draft.map(\.id), ["hint","post","missing"])
+        XCTAssertEqual(draft.first?.items, ["hint","similar"])
+        XCTAssertEqual(draft.flatMap(\.items).sorted(), order.sorted())
+        XCTAssertNil(draft[1].period)
+        XCTAssertEqual(ReviewOrder.preview(order, records: records), order)
+    }
+}

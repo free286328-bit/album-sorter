@@ -31,6 +31,7 @@ final class AnalysisModel: ObservableObject {
     @Published var progress: (finished: Int, total: Int)?
     @Published var message = ""
     @Published var report: AnalysisReport?
+    @Published var draft: [SceneDraft] = []
     @Published var groups: [GroupRow] = []
     @Published var records: [AssetID: TimingRecord] = [:]
     @Published var assets: [AssetID: PHAsset] = [:]
@@ -49,6 +50,7 @@ final class AnalysisModel: ObservableObject {
     private var indexedVersions: [AssetID: AssetVersion] = [:]
     private var worker: Task<ReviewResult, Never>?
     private struct ReviewResult: Sendable {
+        let draft: [SceneDraft]
         let suggestions: [AssetID: [AssetID]]
         let index: ReviewIndex
         let versions: [AssetID: AssetVersion]
@@ -188,7 +190,7 @@ final class AnalysisModel: ObservableObject {
             let duplicates = DuplicateFinder.groups(done.map { ($0.id, $0.result.fingerprint) })
             let report = AnalysisReport(order: order, entries: entries, records: records, groups: groups,
                                         duplicates: duplicates, sortedDistances: graph.sample)
-            return ReviewResult(suggestions: graph.suggestions(byID), index: graph, versions: currentVersions, groups: groups, records: byID,
+            return ReviewResult(draft: graph.draft(order: order, records: byID, book: reference, limit: Float(grouping.rawValue)), suggestions: graph.suggestions(byID), index: graph, versions: currentVersions, groups: groups, records: byID,
                                 report: report, proposed: ReviewOrder.preview(order, records: byID))
         }
         worker = work
@@ -196,6 +198,7 @@ final class AnalysisModel: ObservableObject {
         guard current == refreshCount else { return }
         computing = false
         worker = nil
+        draft = result.draft
         suggestions = result.suggestions
         index = result.index
         indexedVersions = result.versions

@@ -38,6 +38,8 @@ struct AnalysisView: View {
                 }
                 .disabled(model.computing || model.progress != nil || model.order.isEmpty)
                 if let report = model.report, report.analyzed > 0 {
+                    NavigationLink("자동 분류 미리보기") { DraftReview(model: model) }
+                        .disabled(model.computing || model.progress != nil || model.draft.isEmpty)
                     results(report)
                     groupSection.disabled(model.computing || model.progress != nil)
                 }
@@ -346,5 +348,51 @@ struct SuggestedReview: View {
                 Text("왼쪽은 미확인 자료, 오른쪽은 시기를 아는 자료입니다. 의상과 배경을 확인한 뒤 선택하세요.")
             }
         }.navigationTitle("시기 후보")
+    }
+}
+
+
+private struct DraftReview: View {
+    @ObservedObject var model: AnalysisModel
+    var body: some View {
+        List {
+            Text("대표 사진의 단서로 묶음을 나열합니다. 옆 사진은 대표와 비슷한 후보입니다. 날짜나 앨범 순서는 자동으로 바뀌지 않습니다.")
+                .font(.footnote).foregroundStyle(.secondary)
+            cards("촬영 시기순 · 추정 포함", model.draft.filter { $0.period != nil })
+            cards("게시일순 · 촬영일 미상", model.draft.filter { $0.period == nil && $0.posted != nil })
+            cards("날짜 미상 · 비슷한 장면", model.draft.filter { $0.period == nil && $0.posted == nil })
+        }
+        .navigationTitle("자동 분류 미리보기")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private func cards(_ title: String, _ rows: [SceneDraft]) -> some View {
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { card in
+                    NavigationLink {
+                        GroupView(model: model, items: card.items)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let period = card.period {
+                                Text((card.verified ? "확인 · " : "추정 · ") + period.label)
+                            } else if let date = card.posted {
+                                Text("게시 단서 · \(date)")
+                            }
+                            HStack(spacing: 3) {
+                                ForEach(card.items.prefix(4), id: \.self) { id in
+                                    if let asset = model.assets[id] { Thumbnail(asset: asset, side: 52) }
+                                }
+                                if card.items.count > 4 { Text("+\(card.items.count - 4)").font(.caption) }
+                            }
+                            if !card.candidates.isEmpty {
+                                Text("기간이 겹치는 활동 · " + card.candidates.map(\.name).joined(separator: " / "))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } header: { Text("\(title) · \(rows.count)묶음") }
+        }
     }
 }
